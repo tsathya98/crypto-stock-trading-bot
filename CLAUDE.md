@@ -156,6 +156,18 @@ didn't. **Verdict (2026-06-17): no out-of-sample edge, and it is NOT a BTC artef
 across the **10 most-liquid INR coins** (daily, ~1yr) made money on only **1/10** (avg OOS −7.9% vs
 B&H +0.6%); "beats B&H" cases just lose less by sitting out crashes. Keep on paper.
 
+### Edge hunt — the disciplined search for a deployable strategy
+The standing process for finding (or ruling out) a real trading edge lives in the **`edge-hunt`
+skill** (`.claude/skills/edge-hunt/SKILL.md`); the running record is
+**`docs/research/edge-hunt-ledger.md`** (read it before proposing a strategy). Rules exist to stop us
+manufacturing false winners: change the *input* not the formula; **pre-register the bar** (beat
+buy-and-hold AND net-positive, out-of-sample, ≥10 coins, net of fees); walk-forward is the only
+truth-gate (in-sample is meaningless — rotation showed **+1375% train → −27% test**); **paper-only
+until something PASSES**; fixed hypothesis list then stop. **Tested, all FAIL OOS:** momentum,
+momentum+MACD/volume, mean-reversion (`crypto_walkforward`), cross-sectional rotation
+(`crypto_xsectional`, `scripts/run_rotation.py`). Queued: low-turnover trend, funding-rate signal,
+volatility-regime gating, alternative data.
+
 ### Signal logic (`crypto_signal.analyze_candles`) — deterministic, regime-filtered EMA/RSI
 Pure function over candle dicts (oldest first); needs ≥ its regime-EMA period of candles.
 `ema`/`rsi`/`atr` are defined in this module. **Three gates must all agree to go long** (the

@@ -78,8 +78,17 @@ uv run python scripts/run_claude_agent.py    # Claude-Code brain; watch: tail -f
 net of fees — run this *before* trusting any of it:
 
 ```bash
-uv run python scripts/run_crypto_backtest.py            # watchlist, 1h, 1000 bars
+uv run python scripts/run_crypto_backtest.py            # single backtest: watchlist, 1h, 1000 bars
+uv run python scripts/run_walkforward.py --top 10 --mode trend   # honest OUT-OF-SAMPLE test, 10 coins, net of fees
+uv run python scripts/run_walkforward.py --top 10 --mode reversion
+uv run python scripts/run_rotation.py --top 10                   # cross-sectional momentum rotation
 ```
+
+> **Does it actually have an edge? No (so far).** Tested out-of-sample across the 10 most-liquid
+> INR coins, net of fees — momentum, mean-reversion, and cross-sectional rotation all **lose**.
+> The disciplined search is the **`edge-hunt` skill**; the running verdict + a cited literature
+> review are in [`docs/research/`](docs/research/). The bot stays on **paper** until a hypothesis
+> actually clears the bar. Treat it as a learning/infra platform, not an income stream.
 
 **Watch it like Grafana** — a live local dashboard (Vite + React + Tailwind) reads the
 agent's state files (equity curve, open positions, trades, per-coin signals, orders) and its
@@ -219,6 +228,9 @@ rehearsal.
 | Claude-Code brain | `agent/PLAYBOOK.md`, `scripts/run_claude_agent.py` | Opus loop over the MCP + WebSearch |
 | Dashboard | `frontend/` (Vite + React + Tailwind), `scripts/run_dashboard.py` (`/state` API) | Live read-only viewer (facts) + optional LLM narrator |
 | Backtest | `app/engine/crypto_backtest.py`, `scripts/run_crypto_backtest.py` | Replays history through the signal; return vs buy-and-hold, net of fees |
+| Walk-forward | `app/engine/crypto_walkforward.py`, `scripts/run_walkforward.py` | Out-of-sample edge test (optimise in-sample, score unseen) — the honest gate |
+| Rotation | `app/engine/crypto_xsectional.py`, `scripts/run_rotation.py` | Cross-sectional momentum rotation across the universe (edge-hunt #1) |
+| Edge hunt | `.claude/skills/edge-hunt/`, `docs/research/edge-hunt-ledger.md` | The disciplined alpha search + the ledger of what's been tried (all FAIL so far) |
 | Settings | `app/config/settings.py` | `coindcx_*`, `crypto_*` knobs |
 | API reference | `.claude/skills/coindcx-api/SKILL.md` | Auth, endpoints, signing, gotchas |
 | State (gitignored) | `data/crypto/*.json`, `agent/JOURNAL.md` | Audit log, paper book, equity, agent journal |

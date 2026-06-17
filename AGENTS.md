@@ -48,6 +48,8 @@ uv run python scripts/run_claude_agent.py   # Claude-Code brain (Opus 4.8 + WebS
 
 uv run python scripts/run_dashboard.py      # local dashboard → http://127.0.0.1:8787 (--narrate for LLM summary)
 uv run python scripts/run_crypto_backtest.py # backtest the signal on real history vs buy-and-hold (net of fees)
+uv run python scripts/run_walkforward.py --top 10 --mode trend      # honest out-of-sample edge test (edge-hunt)
+uv run python scripts/run_rotation.py --top 10                      # cross-sectional rotation walk-forward (edge-hunt)
 
 # Tests
 uv run pytest                                            # full suite (crypto-only)
@@ -117,6 +119,18 @@ hold; `SELL` (informational — spot is long-only) when trend down and RSI ≤ 4
 `stop`/`target` are **ATR(14)-based** (1.5·ATR / 2.25·ATR, R:R ≈ 1.5). Backtested to beat
 buy-and-hold on BTC/ETH/SOL with lower drawdown; still net-negative in a pure-downtrend window.
 Widening the "eyes" (MACD, volume, ATR trailing stop) means extending `analyze_candles`.
+The signal is parameterised (`SIGNAL_DEFAULTS`, incl. `mode="trend"|"reversion"`, MACD/volume toggles).
+
+### Edge hunt — finding (or ruling out) a real strategy
+Follow the **`edge-hunt` skill** (`.claude/skills/edge-hunt/SKILL.md`); the ledger of what's been
+tested is **`docs/research/edge-hunt-ledger.md`** (read first). Discipline against false winners:
+change the *input* not the formula; pre-register the bar (beat buy-and-hold AND net-positive,
+out-of-sample, ≥10 coins, net of fees); **walk-forward is the only truth-gate** (in-sample is
+meaningless — rotation hit +1375% train / −27% test); paper-only until a PASS; fixed list then stop.
+Tools: `crypto_walkforward` + `scripts/run_walkforward.py --mode {trend,reversion}`, and
+`crypto_xsectional` + `scripts/run_rotation.py` (cross-sectional rotation). **All families tested so
+far FAIL out-of-sample** (momentum, mean-reversion, rotation); the standing verdict and the cited
+literature review are in `docs/research/`.
 
 ### Order safety model (`crypto_trader.execute_order`) — defense in depth
 The one guarded order path, shared by the MCP `place_order` tool and both brains. Defence in

@@ -88,7 +88,16 @@ before a single rupee goes live.
   - **Honest verdict: it's a risk-reducing defensive overlay, not an alpha generator.** It avoids
     blow-ups and loses less in downturns, but does NOT reliably beat just holding. **Going live is
     still not justified on returns** — the ₹1,100 goal was always learn-safely, not profit.
-- ✅ **51 tests pass** (crypto-only). book/signal/backtest 100%, trader/loop 96%.
+- ✅ **Walk-forward harness + edge hunt** (`crypto_walkforward.py`, `crypto_xsectional.py`,
+  `scripts/run_walkforward.py`, `scripts/run_rotation.py`; driven by the **`edge-hunt` skill**,
+  logged in `docs/research/edge-hunt-ledger.md`). Honest out-of-sample testing across the 10
+  most-liquid INR coins, net of fees. **Verdict so far — all FAIL OOS:** momentum (1/10 coins
+  green), mean-reversion (2/10), cross-sectional rotation (OOS −31% vs hold +6%; +1375% train →
+  −27% test = textbook overfit, caught by the harness). Corroborated by a fact-checked literature
+  review (`docs/research/2026-06-17-edge-verdict.md`): no easy edge in retail TA or LLM agents;
+  edge lives in execution/cost/infra, unavailable at ₹1,100. **Stay on paper.** Queued hypotheses:
+  low-turnover trend, funding-rate signal, volatility-regime, alternative data.
+- ✅ **66 tests pass** (crypto-only).
 
 ---
 
