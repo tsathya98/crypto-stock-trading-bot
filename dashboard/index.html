@@ -47,7 +47,12 @@
   .md li { margin:2px 0; }
   .md code { background:#2a3346; padding:1px 5px; border-radius:4px; font-size:12px; }
   .md strong { color:var(--txt); }
-  canvas { width:100%; height:220px; display:block; }
+  canvas { width:100%; height:220px; display:block; cursor:crosshair; }
+  #eqwrap { position:relative; }
+  .eqtip { position:absolute; pointer-events:none; display:none; z-index:5; white-space:nowrap;
+    background:#0b0e14ee; border:1px solid var(--line); border-radius:6px; padding:5px 8px;
+    font-size:11px; line-height:1.35; color:var(--txt); transform:translate(-50%,-100%); }
+  .eqtip b { color:var(--accent); }
   .narrator { border-left:3px solid var(--accent); padding-left:12px; }
   .empty { color:var(--mut); font-style:italic; }
   .meter { position:relative; width:120px; height:6px; border-radius:4px; background:#2a3346; display:inline-block; vertical-align:middle; }
@@ -81,7 +86,8 @@
 
 <div class="cols">
   <div>
-    <div class="card"><h2>Equity curve <span class="tf" id="tf"></span></h2><canvas id="eq" width="800" height="220"></canvas></div>
+    <div class="card"><h2>Equity curve <span class="tf" id="tf"></span></h2>
+      <div id="eqwrap"><canvas id="eq" width="800" height="220"></canvas><div id="eqtip" class="eqtip"></div></div></div>
     <div class="card"><h2>Open positions</h2><div id="open"></div></div>
     <div class="card"><h2>Recent trades</h2><div id="trades"></div></div>
   </div>
@@ -113,10 +119,15 @@ function md(src){  // tiny safe markdown: escape first, then headings / bold / c
   close(); return out;
 }
 
+let eqGeom = null, eqSeries = [], eqStart = 0, hoverIdx = null;   // for hover interactivity
+const fts = t => (typeof t==="number" && t>1e12) ? new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
+
 function drawEquity(series, start){
+  eqSeries = series || []; eqStart = start;
   const c = $("eq"), ctx = c.getContext("2d");
   const w = c.width = c.clientWidth, h = c.height, pad = 10;
   ctx.clearRect(0,0,w,h);
+  eqGeom = null;
   if(!series || series.length < 2){ ctx.fillStyle="#8b98ad"; ctx.fillText("no equity history yet",12,24); return; }
   const ys = series.map(p=>p.equity);
   let lo = Math.min(...ys, start||Infinity), hi = Math.max(...ys, start||-Infinity);
@@ -125,29 +136,51 @@ function drawEquity(series, start){
   const Y = v => h-pad - (v-lo)*(h-2*pad)/(hi-lo);
   const last = ys[ys.length-1], up = last >= (start ?? ys[0]);
   const col = up ? "#3fb950" : "#f85149";
-  // gradient fill under the line
   const path = i => series.forEach((p,j)=>{ j?ctx.lineTo(X(j),Y(p.equity)):ctx.moveTo(X(j),Y(p.equity)); });
   const g = ctx.createLinearGradient(0,pad,0,h);
   g.addColorStop(0, up?"rgba(63,185,80,.22)":"rgba(248,81,73,.22)"); g.addColorStop(1,"rgba(0,0,0,0)");
   ctx.beginPath(); path(); ctx.lineTo(X(series.length-1),h-pad); ctx.lineTo(X(0),h-pad); ctx.closePath();
   ctx.fillStyle=g; ctx.fill();
-  // starting-cash baseline (dashed)
   if(start){ ctx.strokeStyle="#8b98ad88"; ctx.setLineDash([4,4]); ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(pad,Y(start)); ctx.lineTo(w-pad,Y(start)); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle="#8b98ad"; ctx.font="10px monospace"; ctx.fillText("start "+inr(start), w-pad-120, Y(start)-4); }
-  // equity line
   ctx.strokeStyle=col; ctx.lineWidth=1.8; ctx.beginPath(); path(); ctx.stroke();
-  // peak dot
   const pk = ys.indexOf(hi); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(X(pk),Y(hi),3,0,7); ctx.fill();
   ctx.fillStyle="#8b98ad"; ctx.font="11px monospace";
   ctx.fillText(inr(hi), 4, 12); ctx.fillText(inr(lo), 4, h-16);
-  // time axis (first / last timestamp)
-  const ft = t => (typeof t==="number" && t>1e12) ? new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
-  const t0=ft(series[0].ts), t1=ft(series[series.length-1].ts);
   ctx.font="10px monospace";
+  const t0=fts(series[0].ts), t1=fts(series[series.length-1].ts);
   if(t0) ctx.fillText(t0, pad, h-3);
   if(t1) ctx.fillText(t1, w-pad-ctx.measureText(t1).width, h-3);
+  // remember pixel coords for hover, then draw the crosshair if hovering
+  eqGeom = { pts: series.map((p,i)=>({x:X(i), y:Y(p.equity), v:p.equity, ts:p.ts})), w, h, pad, col };
+  if(hoverIdx != null) drawCrosshair();
 }
+
+function drawCrosshair(){
+  if(!eqGeom || hoverIdx == null || hoverIdx >= eqGeom.pts.length){ $("eqtip").style.display="none"; return; }
+  const ctx = $("eq").getContext("2d"), p = eqGeom.pts[hoverIdx];
+  ctx.strokeStyle="#8b98ad66"; ctx.setLineDash([3,3]); ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(p.x, eqGeom.pad); ctx.lineTo(p.x, eqGeom.h-eqGeom.pad); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle=eqGeom.col; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.fill();
+  ctx.strokeStyle="#0b0e14"; ctx.lineWidth=1.5; ctx.stroke();
+  const tip = $("eqtip");
+  tip.innerHTML = `<b>${inr(p.v)}</b><br>${fts(p.ts) || ""}`;
+  tip.style.left = Math.max(4, Math.min(p.x, eqGeom.w-4)) + "px";
+  tip.style.top  = (p.y - 6) + "px";
+  tip.style.display = "block";
+}
+
+function onEqMove(e){
+  if(!eqGeom) return;
+  const c = $("eq"), rect = c.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (c.width / rect.width);
+  const {pts, pad, w} = eqGeom;
+  let idx = Math.round((mx - pad) / (w - 2*pad) * (pts.length - 1));
+  idx = Math.max(0, Math.min(pts.length - 1, idx));
+  if(idx !== hoverIdx){ hoverIdx = idx; drawEquity(eqSeries, eqStart); }
+}
+function onEqLeave(){ hoverIdx = null; $("eqtip").style.display="none"; drawEquity(eqSeries, eqStart); }
 
 function meter(pos, plans){
   const pl = plans && plans[pos.market]; if(!pl || !pl.stop || !pl.target) return '<span class="mut">—</span>';
@@ -252,6 +285,8 @@ function render(s){
   $("orders").innerHTML = orderRows(s.orders);
 }
 window.setTf = setTf;
+$("eq").addEventListener("mousemove", onEqMove);
+$("eq").addEventListener("mouseleave", onEqLeave);
 tick(); setInterval(tick, 5000);
 </script>
 </body>
