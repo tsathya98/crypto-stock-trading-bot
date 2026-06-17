@@ -19,12 +19,17 @@
   .badge.dry { background:#1f6feb33; color:var(--accent); }
   .badge.live { background:#f8514933; color:var(--down); }
   .badge.halt { background:#d2992233; color:var(--warn); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
-    gap:12px; padding:16px 20px; }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; vertical-align:middle; }
+  #fresh { font-size:12px; color:var(--mut); }
+  #age { color:var(--mut); font-size:12px; margin-left:auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:12px; padding:16px 20px 6px; }
   .stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
   .stat .k { color:var(--mut); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
   .stat .v { font-size:20px; font-weight:600; margin-top:4px; }
-  .cols { display:grid; grid-template-columns:1.4fr 1fr; gap:16px; padding:0 20px 24px; }
+  .scorebar { display:flex; flex-wrap:wrap; gap:18px; padding:4px 22px 12px; color:var(--mut); font-size:13px; }
+  .scorebar b { color:var(--txt); font-weight:600; }
+  .cols { display:grid; grid-template-columns:1.4fr 1fr; gap:16px; padding:6px 20px 24px; }
   @media (max-width:880px){ .cols{ grid-template-columns:1fr; } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
   .card h2 { font-size:13px; margin:0 0 10px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
@@ -35,10 +40,13 @@
   .up { color:var(--up); } .down { color:var(--down); } .mut { color:var(--mut); }
   pre { white-space:pre-wrap; word-break:break-word; margin:0; font-size:12.5px; color:#cdd7e3;
     max-height:420px; overflow:auto; }
-  canvas { width:100%; height:200px; display:block; }
+  canvas { width:100%; height:220px; display:block; }
   .narrator { border-left:3px solid var(--accent); padding-left:12px; }
   .empty { color:var(--mut); font-style:italic; }
-  #age { color:var(--mut); font-size:12px; margin-left:auto; }
+  .meter { position:relative; width:120px; height:6px; border-radius:4px; background:#2a3346; display:inline-block; vertical-align:middle; }
+  .meter i { position:absolute; top:-2px; width:2px; height:10px; background:var(--txt); border-radius:2px; }
+  .meter .lo,.meter .hi { position:absolute; top:-1px; width:6px; height:8px; border-radius:2px; }
+  .meter .lo { left:0; background:var(--down); } .meter .hi { right:0; background:var(--up); }
 </style>
 </head>
 <body>
@@ -47,14 +55,16 @@
   <span id="mode" class="badge dry">—</span>
   <span id="halt" class="badge halt" style="display:none">HALTED</span>
   <span class="mut" id="watch"></span>
+  <span id="fresh"><span class="dot" style="background:var(--mut)"></span>—</span>
   <span id="age">connecting…</span>
 </header>
 
 <div class="grid" id="stats"></div>
+<div class="scorebar" id="score"></div>
 
 <div class="cols">
   <div>
-    <div class="card"><h2>Equity curve</h2><canvas id="eq" width="800" height="200"></canvas></div>
+    <div class="card"><h2>Equity curve</h2><canvas id="eq" width="800" height="220"></canvas></div>
     <div class="card"><h2>Open positions</h2><div id="open"></div></div>
     <div class="card"><h2>Recent trades</h2><div id="trades"></div></div>
   </div>
@@ -69,28 +79,52 @@ const $ = id => document.getElementById(id);
 const inr = n => (n==null||isNaN(n)) ? "—" : "₹" + Number(n).toLocaleString("en-IN",{maximumFractionDigits:2});
 const signed = n => (n>=0?"+":"") + Number(n||0).toFixed(2);
 const cls = n => n>0 ? "up" : n<0 ? "down" : "mut";
+function ago(ms){ if(!ms) return null; const s=Math.max(0,Math.round(ms/1000));
+  if(s<90) return s+"s ago"; const m=Math.round(s/60); if(m<90) return m+"m ago"; return Math.round(m/60)+"h ago"; }
 
-function drawEquity(series){
+function drawEquity(series, start){
   const c = $("eq"), ctx = c.getContext("2d");
-  const w = c.width = c.clientWidth, h = c.height;
+  const w = c.width = c.clientWidth, h = c.height, pad = 10;
   ctx.clearRect(0,0,w,h);
   if(!series || series.length < 2){ ctx.fillStyle="#8b98ad"; ctx.fillText("no equity history yet",12,24); return; }
   const ys = series.map(p=>p.equity);
-  let lo = Math.min(...ys), hi = Math.max(...ys); if(lo===hi){ lo-=1; hi+=1; }
-  const pad = 8, x = i => pad + i*(w-2*pad)/(series.length-1), y = v => h-pad - (v-lo)*(h-2*pad)/(hi-lo);
-  const last = ys[ys.length-1], first = ys[0];
-  ctx.strokeStyle = last>=first ? "#3fb950" : "#f85149"; ctx.lineWidth = 1.5; ctx.beginPath();
-  series.forEach((p,i)=>{ i?ctx.lineTo(x(i),y(p.equity)):ctx.moveTo(x(i),y(p.equity)); }); ctx.stroke();
-  ctx.fillStyle = "#8b98ad"; ctx.font = "11px monospace";
-  ctx.fillText(inr(hi), 4, 12); ctx.fillText(inr(lo), 4, h-2);
+  let lo = Math.min(...ys, start||Infinity), hi = Math.max(...ys, start||-Infinity);
+  if(lo===hi){ lo-=1; hi+=1; }
+  const X = i => pad + i*(w-2*pad)/(series.length-1);
+  const Y = v => h-pad - (v-lo)*(h-2*pad)/(hi-lo);
+  const last = ys[ys.length-1], up = last >= (start ?? ys[0]);
+  const col = up ? "#3fb950" : "#f85149";
+  // gradient fill under the line
+  const path = i => series.forEach((p,j)=>{ j?ctx.lineTo(X(j),Y(p.equity)):ctx.moveTo(X(j),Y(p.equity)); });
+  const g = ctx.createLinearGradient(0,pad,0,h);
+  g.addColorStop(0, up?"rgba(63,185,80,.22)":"rgba(248,81,73,.22)"); g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.beginPath(); path(); ctx.lineTo(X(series.length-1),h-pad); ctx.lineTo(X(0),h-pad); ctx.closePath();
+  ctx.fillStyle=g; ctx.fill();
+  // starting-cash baseline (dashed)
+  if(start){ ctx.strokeStyle="#8b98ad88"; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(pad,Y(start)); ctx.lineTo(w-pad,Y(start)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle="#8b98ad"; ctx.font="10px monospace"; ctx.fillText("start "+inr(start), w-pad-120, Y(start)-4); }
+  // equity line
+  ctx.strokeStyle=col; ctx.lineWidth=1.8; ctx.beginPath(); path(); ctx.stroke();
+  // peak dot
+  const pk = ys.indexOf(hi); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(X(pk),Y(hi),3,0,7); ctx.fill();
+  ctx.fillStyle="#8b98ad"; ctx.font="11px monospace";
+  ctx.fillText(inr(hi), 4, 12); ctx.fillText(inr(lo), 4, h-3);
 }
 
-function posRows(open){
+function meter(pos, plans){
+  const pl = plans && plans[pos.market]; if(!pl || !pl.stop || !pl.target) return '<span class="mut">—</span>';
+  const f = Math.max(0, Math.min(1, (pos.last_price - pl.stop) / (pl.target - pl.stop)));
+  return `<span class="meter" title="stop ${inr(pl.stop)} · target ${inr(pl.target)}">
+    <i style="left:${(f*100).toFixed(0)}%"></i><span class="lo"></span><span class="hi"></span></span>`;
+}
+function posRows(open, plans){
   if(!open || !open.length) return '<div class="empty">flat — no open positions</div>';
-  let r = '<table><tr><th>Market</th><th>Qty</th><th>Avg entry</th><th>Last</th><th>Value</th><th>uPnL</th></tr>';
+  let r = '<table><tr><th>Market</th><th>Qty</th><th>Avg entry</th><th>Last</th><th>Value</th><th>uPnL</th><th>Stop→Target</th></tr>';
   for(const p of open) r += `<tr><td>${p.market}</td><td>${(+p.qty).toPrecision(4)}</td>
     <td>${inr(p.avg_entry)}</td><td>${inr(p.last_price)}</td><td>${inr(p.value)}</td>
-    <td class="${cls(p.unrealised_pnl)}">${signed(p.unrealised_pnl)}</td></tr>`;
+    <td class="${cls(p.unrealised_pnl)}">${signed(p.unrealised_pnl)}</td>
+    <td>${meter(p, plans)}</td></tr>`;
   return r + '</table>';
 }
 function tradeRows(closed){
@@ -104,30 +138,47 @@ function tradeRows(closed){
 
 async function tick(){
   let s; try { s = await (await fetch("/state",{cache:"no-store"})).json(); }
-  catch(e){ $("age").textContent = "agent/dashboard offline"; return; }
+  catch(e){ $("age").textContent = "dashboard offline"; return; }
   const b = s.book || {}, eq = s.equity || [];
-  const equityNow = eq.length ? eq[eq.length-1].equity : (b.starting_cash ?? 0);
   const start = b.starting_cash ?? 0;
+  const equityNow = eq.length ? eq[eq.length-1].equity : start;
   const ret = start ? (equityNow/start - 1)*100 : 0;
   const unreal = eq.length ? eq[eq.length-1].unrealised_pnl : 0;
+  const sb = s.scoreboard || {};
 
   $("mode").textContent = s.dry_run ? "DRY-RUN (paper)" : "LIVE";
   $("mode").className = "badge " + (s.dry_run ? "dry" : "live");
   $("halt").style.display = (s.agent_state && s.agent_state.halted) ? "" : "none";
   $("watch").textContent = s.watchlist || "";
-  $("age").textContent = "updated " + new Date().toLocaleTimeString();
+  $("age").textContent = "polled " + new Date().toLocaleTimeString();
+
+  // agent liveness from the last mark vs the loop interval
+  const a = s.marks_ts ? ago(s.now - s.marks_ts) : null;
+  const stale = s.marks_ts && (s.now - s.marks_ts) > (s.loop_interval||300)*1000*2.5;
+  const color = !s.marks_ts ? "var(--mut)" : stale ? "var(--warn)" : "var(--up)";
+  $("fresh").innerHTML = `<span class="dot" style="background:${color}"></span>` +
+    (a ? `agent ${stale?"stale — ":""}${a}` : "agent idle (no ticks yet)");
 
   $("stats").innerHTML = [
-    ["Equity", inr(equityNow)], ["Return", signed(ret)+"%"],
-    ["Realised PnL", signed(b.realised_pnl)], ["Unrealised", signed(unreal)],
-    ["Cash", inr(b.cash)], ["Open", (b.open?Object.keys(b.open).length:0)],
-  ].map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+    ["Equity", inr(equityNow), ""], ["Return", signed(ret)+"%", cls(ret)],
+    ["Realised PnL", signed(b.realised_pnl), cls(b.realised_pnl)],
+    ["Unrealised", signed(unreal), cls(unreal)],
+    ["Cash", inr(b.cash), ""], ["Open", (b.open?Object.keys(b.open).length:0), ""],
+  ].map(([k,v,c])=>`<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join("");
 
-  drawEquity(eq);
-  $("open").innerHTML = posRows(s.open_marked);
+  $("score").innerHTML = sb.trades ? [
+    `Closed trades <b>${sb.trades}</b>`,
+    `Win rate <b class="${sb.win_rate>=50?'up':'down'}">${sb.win_rate}%</b> (${sb.wins}W/${sb.trades-sb.wins}L)`,
+    `Net realised <b class="${cls(sb.net_pnl)}">${signed(sb.net_pnl)}</b>`,
+    `Peak equity <b>${inr((s.agent_state||{}).peak_equity)}</b>`,
+  ].map(x=>`<span>${x}</span>`).join("")
+    : '<span class="empty">no closed trades yet — scoreboard fills as the agent exits positions</span>';
+
+  drawEquity(eq, start);
+  $("open").innerHTML = posRows(s.open_marked, (s.agent_state||{}).plans);
   $("trades").innerHTML = tradeRows(b.closed ? [...b.closed].reverse() : []);
   $("summary").className = "narrator" + (s.summary?"":" empty");
-  $("summary").textContent = s.summary || "no narrator summary yet (run with --narrate)";
+  $("summary").textContent = s.summary || "no narrator summary yet (run the dashboard with --narrate)";
   $("journal").className = s.journal ? "" : "empty";
   $("journal").textContent = s.journal || "no journal yet";
 }

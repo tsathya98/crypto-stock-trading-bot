@@ -67,9 +67,10 @@ def build_state() -> dict:
     """Assemble the dashboard payload from the agent's state files (read-only).
 
     Returns:
-        ``{dry_run, watchlist, book, open_marked, equity, orders, journal,
-        summary, agent_state}`` — equity is the time series, open_marked the last
-        marked open positions, book the raw paper book (cash/closed/realised).
+        ``{dry_run, watchlist, loop_interval, book, open_marked, scoreboard,
+        marks_ts, equity, orders, journal, summary, agent_state, now}`` — equity
+        is the time series, open_marked the last marked open positions, marks_ts
+        the agent's last mark (for liveness), book the raw paper book.
     """
     marks = _read_json(CRYPTO / "marks.json", {})
     journal = JOURNAL.read_text(encoding="utf-8")[-8000:] if JOURNAL.exists() else ""
@@ -77,13 +78,17 @@ def build_state() -> dict:
     return {
         "dry_run": settings.crypto_dry_run,
         "watchlist": settings.crypto_watchlist,
+        "loop_interval": settings.crypto_loop_interval,
         "book": _read_json(CRYPTO / "positions.json", {}),
         "open_marked": marks.get("open", []),
+        "scoreboard": marks.get("scoreboard", {}),
+        "marks_ts": marks.get("ts"),
         "equity": _read_json(CRYPTO / "equity.json", []),
         "orders": _read_json(CRYPTO / "orders.json", [])[-50:],
         "journal": journal,
         "summary": summary,
         "agent_state": _read_json(CRYPTO / "agent.json", {}),
+        "now": int(time.time() * 1000),
     }
 
 
