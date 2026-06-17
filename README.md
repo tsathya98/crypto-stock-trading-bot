@@ -1,4 +1,40 @@
-# NSE Intraday Trading Bot — News, Recommendations, Paper & (Guarded) Live
+# Crypto + Stock Trading Bot — 24/7 Crypto Agent (CoinDCX, MCP) + NSE Stock Engine
+
+This repo has **two surfaces**:
+
+1. **Crypto MCP agent (primary, 24/7)** — a local [MCP](https://modelcontextprotocol.io)
+   server (`mcp_server.py`) that gives Claude **eyes + hands** on CoinDCX: read
+   markets, get a fused EMA/RSI signal, and place guarded spot orders. Crypto
+   needs **no static IP** (the SEBI rule applies to stocks only) and trades
+   24/7, so this is the path that actually runs unattended on your machine.
+2. **NSE stock engine (forked from `nse-trading-bot`)** — the original intraday
+   recommendation/paper/backtest stack, reused here for its proven indicators
+   and signal logic. See the sections below; everything still works.
+
+## Crypto MCP agent — quickstart
+
+```bash
+uv sync                                   # installs deps incl. the MCP SDK
+cp .env.example .env                      # add COINDCX_API_KEY / COINDCX_API_SECRET
+# keep CRYPTO_DRY_RUN=true for the first session (orders are simulated)
+uv run python mcp_server.py               # smoke-run the server (Ctrl-C to stop)
+```
+
+`.mcp.json` registers the server with Claude Code automatically. Then in Claude:
+*"analyze BTCINR, and if it's a BUY with confidence > 0.6, place a 300 INR
+order."* Claude calls `analyze` → `place_order` (dry-run simulates the fill).
+
+**Safety, by default:**
+- `CRYPTO_DRY_RUN=true` — orders are simulated, the live endpoint is never hit
+  until you flip it off after a clean rehearsal.
+- `CRYPTO_MAX_ORDER_VALUE` — hard per-order value cap (rejected above it).
+- Create the CoinDCX key **withdrawal-OFF**; the trading API has no withdrawal
+  endpoint, so a leaked key can trade but can never move funds off the exchange.
+- Every order attempt (dry or live) is appended to `data/crypto/orders.json`.
+
+---
+
+## NSE stock engine (forked baseline)
 
 An intraday trading assistant for Indian (NSE) stocks. It pulls **free** Indian
 market news, fuses it with a technical read to produce **buy/sell

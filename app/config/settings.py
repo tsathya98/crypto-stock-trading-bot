@@ -81,5 +81,20 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8000
 
+    # ----- Crypto (CoinDCX) — the 24/7 MCP trading agent -----------------------
+    # Trade-enabled key + secret from coindcx.com → API Dashboard. Create the
+    # key with WITHDRAWAL PERMISSION OFF (the trading API has no withdrawal
+    # endpoint anyway, so a leaked key can trade but never move funds out).
+    coindcx_api_key: str = ""
+    coindcx_api_secret: str = ""
+    # Safety gate: when True (default) the MCP server simulates fills and never
+    # hits the live order endpoint. Flip to False only after a clean dry run.
+    crypto_dry_run: bool = True
+    # Hard cap on a single order's value in quote currency (INR for *INR pairs,
+    # USDT for *USDT pairs). The MCP place_order tool rejects anything above it.
+    crypto_max_order_value: float = 500.0
+    # Default quote currency for sizing/sanity checks ("INR" or "USDT").
+    crypto_quote: str = "INR"
+
 
 settings = Settings()

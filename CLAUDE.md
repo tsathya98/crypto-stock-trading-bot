@@ -37,6 +37,37 @@ cd frontend && npm run dev        # React dashboard → http://localhost:5173
 
 ## Architecture
 
+### Crypto MCP agent (PRIMARY surface — start here)
+This repo is a fork of `nse-trading-bot` adapted for **24/7 crypto** trading on
+**CoinDCX**, driven by a local **MCP server + Claude** (no static IP needed;
+crypto trades round the clock). Two new pieces sit on top of the reused engine:
+
+- **`app/engine/coindcx.py`** — async CoinDCX client. HMAC-SHA256 signs the JSON
+  body of every private call (key+signature in headers); public endpoints
+  (`markets`, `ticker`, `candles`) need no auth. `candles()` reverses CoinDCX's
+  newest-first data to **oldest-first** to match the indicator helpers. The
+  client is a faithful API wrapper — **the dry-run guard and value cap live in
+  the MCP layer, not here**, so it stays testable. The trading API has **no
+  withdrawal endpoint** (funds can't leave via a leaked key).
+- **`mcp_server.py`** (repo root, FastMCP) — the tools Claude calls: `get_markets`,
+  `get_ticker`, `analyze`, `get_balance`, `place_order`, `get_open_orders`,
+  `cancel_order`, `trade_log`. `_analyze()` **reuses `strategies.base.ema/rsi`**
+  on the close series (don't re-implement) and fuses EMA9/21 trend + RSI(14)
+  momentum into side/confidence/stop/target; volatility for the stop comes from
+  recent candle ranges. `_pair_for()` maps a market symbol (`BTCINR`) to the
+  public candles pair code (`I-BTC_INR`) via a cached `markets_details` lookup.
+- **`place_order` defence in depth** (mirrors the stock `live_broker`): (1)
+  `settings.crypto_dry_run=True` by default → simulates the fill, never calls the
+  live endpoint; (2) `quantity × ref_price` must be ≤ `settings.crypto_max_order_value`
+  (quote ccy) or it raises; (3) every attempt (dry or live) is appended to
+  `data/crypto/orders.json`. Settings: `coindcx_api_key/secret`, `crypto_dry_run`,
+  `crypto_max_order_value`, `crypto_quote`.
+- **Run:** `uv run python mcp_server.py`; `.mcp.json` auto-registers it with
+  Claude Code. Tests: `tests/engine/test_coindcx.py`, `tests/test_mcp_server.py`.
+
+Everything below is the **inherited NSE stock engine** — still functional, and
+the source of the reused indicators/paper-book patterns.
+
 ### The core invariant
 `TradingEngine.on_candle()` is **async** and is the single entry point for all modes. Backtester drives it synchronously over stored candles; paper runner drives it with a paced replay feed. Same strategy code, same risk rules, same cost model in every mode.
 
