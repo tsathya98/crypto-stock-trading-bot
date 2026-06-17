@@ -74,8 +74,16 @@ uv run python scripts/run_crypto_agent.py    # deterministic loop (5-min ticks)
 uv run python scripts/run_claude_agent.py    # Claude-Code brain; watch: tail -f agent/JOURNAL.md
 ```
 
+**Does the signal even make money?** Backtest it on real CoinDCX history vs buy-and-hold,
+net of fees — run this *before* trusting any of it:
+
+```bash
+uv run python scripts/run_crypto_backtest.py            # watchlist, 1h, 1000 bars
+```
+
 **Watch it like Grafana** — a zero-dependency local dashboard reads the agent's state
-files (equity curve, open positions, trades) and its reasoning journal, no LLM in the loop:
+files (equity curve, open positions, trades, per-coin signals, orders) and its markdown
+journal, no LLM in the loop:
 
 ```bash
 uv run python scripts/run_dashboard.py            # → http://127.0.0.1:8787
@@ -146,6 +154,7 @@ rehearsal.
 | Deterministic brain | `app/engine/crypto_loop.py`, `scripts/run_crypto_agent.py` | Trailing stop + kill switch + entries |
 | Claude-Code brain | `agent/PLAYBOOK.md`, `scripts/run_claude_agent.py` | Opus loop over the MCP + WebSearch |
 | Dashboard | `dashboard/index.html`, `scripts/run_dashboard.py` | Read-only file viewer (facts) + optional LLM narrator |
+| Backtest | `app/engine/crypto_backtest.py`, `scripts/run_crypto_backtest.py` | Replays history through the signal; return vs buy-and-hold, net of fees |
 | Settings | `app/config/settings.py` | `coindcx_*`, `crypto_*` knobs |
 | API reference | `.claude/skills/coindcx-api/SKILL.md` | Auth, endpoints, signing, gotchas |
 | State (gitignored) | `data/crypto/*.json`, `agent/JOURNAL.md` | Audit log, paper book, equity, agent journal |

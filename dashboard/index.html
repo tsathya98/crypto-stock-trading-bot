@@ -38,8 +38,15 @@
   th:first-child,td:first-child { text-align:left; }
   th { color:var(--mut); font-weight:500; }
   .up { color:var(--up); } .down { color:var(--down); } .mut { color:var(--mut); }
-  pre { white-space:pre-wrap; word-break:break-word; margin:0; font-size:12.5px; color:#cdd7e3;
-    max-height:420px; overflow:auto; }
+  .md { max-height:440px; overflow:auto; font-size:12.5px; color:#cdd7e3; }
+  .md h1,.md h2,.md h3,.md h4 { font-size:12.5px; font-weight:600; margin:12px 0 4px; color:var(--accent); }
+  .md h1 { color:var(--mut); margin-top:0; }
+  .md h1:first-child,.md h2:first-child { margin-top:0; }
+  .md p { margin:4px 0; }
+  .md ul { margin:4px 0 4px 0; padding-left:18px; }
+  .md li { margin:2px 0; }
+  .md code { background:#2a3346; padding:1px 5px; border-radius:4px; font-size:12px; }
+  .md strong { color:var(--txt); }
   canvas { width:100%; height:220px; display:block; }
   .narrator { border-left:3px solid var(--accent); padding-left:12px; }
   .empty { color:var(--mut); font-style:italic; }
@@ -47,6 +54,15 @@
   .meter i { position:absolute; top:-2px; width:2px; height:10px; background:var(--txt); border-radius:2px; }
   .meter .lo,.meter .hi { position:absolute; top:-1px; width:6px; height:8px; border-radius:2px; }
   .meter .lo { left:0; background:var(--down); } .meter .hi { right:0; background:var(--up); }
+  .sigwrap { display:flex; flex-wrap:wrap; gap:10px; padding:2px 20px 12px; }
+  .sig { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 11px; font-size:12px; color:var(--mut); }
+  .sig b { color:var(--txt); font-weight:600; }
+  .sb { padding:1px 6px; border-radius:5px; font-size:11px; font-weight:700; margin:0 6px; }
+  .sb.BUY{ background:#3fb95033; color:var(--up); } .sb.SELL{ background:#f8514933; color:var(--down); } .sb.FLAT{ background:#8b98ad33; color:var(--mut); }
+  .tf { float:right; display:inline-flex; gap:4px; }
+  .tf button { background:transparent; border:1px solid var(--line); color:var(--mut); border-radius:6px;
+    font:inherit; font-size:11px; padding:1px 8px; cursor:pointer; }
+  .tf button.on { color:var(--txt); border-color:var(--accent); }
 </style>
 </head>
 <body>
@@ -61,16 +77,18 @@
 
 <div class="grid" id="stats"></div>
 <div class="scorebar" id="score"></div>
+<div class="sigwrap" id="signals"></div>
 
 <div class="cols">
   <div>
-    <div class="card"><h2>Equity curve</h2><canvas id="eq" width="800" height="220"></canvas></div>
+    <div class="card"><h2>Equity curve <span class="tf" id="tf"></span></h2><canvas id="eq" width="800" height="220"></canvas></div>
     <div class="card"><h2>Open positions</h2><div id="open"></div></div>
     <div class="card"><h2>Recent trades</h2><div id="trades"></div></div>
   </div>
   <div>
     <div class="card"><h2>Narrator (plain English)</h2><div id="summary" class="narrator empty">—</div></div>
-    <div class="card"><h2>Agent journal</h2><pre id="journal" class="empty">—</pre></div>
+    <div class="card"><h2>Agent journal</h2><div id="journal" class="md empty">—</div></div>
+    <div class="card"><h2>Order log</h2><div id="orders" class="empty">—</div></div>
   </div>
 </div>
 
@@ -81,6 +99,19 @@ const signed = n => (n>=0?"+":"") + Number(n||0).toFixed(2);
 const cls = n => n>0 ? "up" : n<0 ? "down" : "mut";
 function ago(ms){ if(!ms) return null; const s=Math.max(0,Math.round(ms/1000));
   if(s<90) return s+"s ago"; const m=Math.round(s/60); if(m<90) return m+"m ago"; return Math.round(m/60)+"h ago"; }
+function esc(t){ return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function md(src){  // tiny safe markdown: escape first, then headings / bold / code / bullets
+  const inline = s => s.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/`([^`]+)`/g,"<code>$1</code>");
+  let out="", list=false; const close=()=>{ if(list){ out+="</ul>"; list=false; } };
+  for(const raw of esc(src).split("\n")){
+    const line=raw.trim(), h=line.match(/^(#{1,6})\s+(.*)$/), b=line.match(/^[-*]\s+(.*)$/);
+    if(h){ close(); const l=Math.min(h[1].length,4); out+=`<h${l}>${inline(h[2])}</h${l}>`; }
+    else if(b){ if(!list){ out+="<ul>"; list=true; } out+=`<li>${inline(b[1])}</li>`; }
+    else if(line===""){ close(); }
+    else { close(); out+=`<p>${inline(line)}</p>`; }
+  }
+  close(); return out;
+}
 
 function drawEquity(series, start){
   const c = $("eq"), ctx = c.getContext("2d");
@@ -109,7 +140,13 @@ function drawEquity(series, start){
   // peak dot
   const pk = ys.indexOf(hi); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(X(pk),Y(hi),3,0,7); ctx.fill();
   ctx.fillStyle="#8b98ad"; ctx.font="11px monospace";
-  ctx.fillText(inr(hi), 4, 12); ctx.fillText(inr(lo), 4, h-3);
+  ctx.fillText(inr(hi), 4, 12); ctx.fillText(inr(lo), 4, h-16);
+  // time axis (first / last timestamp)
+  const ft = t => (typeof t==="number" && t>1e12) ? new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
+  const t0=ft(series[0].ts), t1=ft(series[series.length-1].ts);
+  ctx.font="10px monospace";
+  if(t0) ctx.fillText(t0, pad, h-3);
+  if(t1) ctx.fillText(t1, w-pad-ctx.measureText(t1).width, h-3);
 }
 
 function meter(pos, plans){
@@ -135,16 +172,45 @@ function tradeRows(closed){
     <td class="${cls(t.net_pnl)}">${signed(t.net_pnl)}</td></tr>`;
   return r + '</table>';
 }
+function sigStrip(sigData){
+  const sig = sigData && sigData.signals;
+  if(!sig || !Object.keys(sig).length) return '<span class="empty">no signal read yet — run the agent loop</span>';
+  return Object.entries(sig).map(([mkt,x])=>`<span class="sig"><b>${mkt}</b>
+    <span class="sb ${x.side}">${x.side}</span>RSI ${x.rsi ?? "—"} · conf ${x.confidence ?? 0}</span>`).join("");
+}
+function orderRows(orders){
+  if(!orders || !orders.length) return '<div class="empty">no orders yet</div>';
+  let r = '<table><tr><th>Time</th><th>Market</th><th>Side</th><th>Qty</th><th>Value</th><th>Status</th></tr>';
+  for(const o of [...orders].reverse().slice(0,15)){
+    const t = o.ts ? new Date(o.ts).toLocaleTimeString() : "—";
+    r += `<tr><td>${t}</td><td>${o.market}</td><td class="${o.side==='buy'?'up':'down'}">${o.side}</td>
+      <td>${(+o.quantity).toPrecision(4)}</td><td>${inr(o.value)}</td>
+      <td class="mut">${o.status}${o.dry_run?" (dry)":""}</td></tr>`;
+  }
+  return r + '</table>';
+}
+
+const TF = { "1h":3600e3, "24h":86400e3, "7d":604800e3, "All":Infinity };
+let tfSel = "All", last = null;
+function setTf(v){ tfSel = v; if(last) render(last); }
 
 async function tick(){
-  let s; try { s = await (await fetch("/state",{cache:"no-store"})).json(); }
+  try { last = await (await fetch("/state",{cache:"no-store"})).json(); }
   catch(e){ $("age").textContent = "dashboard offline"; return; }
-  const b = s.book || {}, eq = s.equity || [];
+  render(last);
+}
+
+function render(s){
+  const b = s.book || {};
+  const full = s.equity || [];
+  const win = TF[tfSel]; const cut = (s.now||Date.now()) - win;
+  const eq = full.filter(p => win===Infinity || (typeof p.ts==="number" && p.ts>=cut));
   const start = b.starting_cash ?? 0;
-  const equityNow = eq.length ? eq[eq.length-1].equity : start;
+  const equityNow = full.length ? full[full.length-1].equity : start;   // headline = latest overall
   const ret = start ? (equityNow/start - 1)*100 : 0;
-  const unreal = eq.length ? eq[eq.length-1].unrealised_pnl : 0;
+  const unreal = full.length ? full[full.length-1].unrealised_pnl : 0;
   const sb = s.scoreboard || {};
+  $("tf").innerHTML = Object.keys(TF).map(k=>`<button class="${k===tfSel?'on':''}" onclick="setTf('${k}')">${k}</button>`).join("");
 
   $("mode").textContent = s.dry_run ? "DRY-RUN (paper)" : "LIVE";
   $("mode").className = "badge " + (s.dry_run ? "dry" : "live");
@@ -179,9 +245,13 @@ async function tick(){
   $("trades").innerHTML = tradeRows(b.closed ? [...b.closed].reverse() : []);
   $("summary").className = "narrator" + (s.summary?"":" empty");
   $("summary").textContent = s.summary || "no narrator summary yet (run the dashboard with --narrate)";
-  $("journal").className = s.journal ? "" : "empty";
-  $("journal").textContent = s.journal || "no journal yet";
+  if (s.journal) { $("journal").className = "md"; $("journal").innerHTML = md(s.journal); }
+  else { $("journal").className = "md empty"; $("journal").textContent = "no journal yet"; }
+  $("signals").innerHTML = sigStrip(s.signals);
+  $("orders").className = (s.orders && s.orders.length) ? "" : "empty";
+  $("orders").innerHTML = orderRows(s.orders);
 }
+window.setTf = setTf;
 tick(); setInterval(tick, 5000);
 </script>
 </body>

@@ -46,6 +46,7 @@ uv run python scripts/run_crypto_agent.py   # deterministic loop (pure EMA/RSI, 
 uv run python scripts/run_claude_agent.py   # Claude-Code brain (Opus 4.8 + WebSearch over the MCP)
 
 uv run python scripts/run_dashboard.py      # local dashboard → http://127.0.0.1:8787 (add --narrate for the LLM summary)
+uv run python scripts/run_crypto_backtest.py # backtest the signal on real history vs buy-and-hold (net of fees)
 
 # Tests
 uv run pytest                                            # full suite (crypto-only)
@@ -124,6 +125,13 @@ dry-run-guarded tools (`mcp__coindcx`, `WebSearch`/`WebFetch`, `Read`/`Edit`/`Wr
 set with `claude auto-mode config`. **Note:** because the classifier soft-denies "Real-World
 Transactions", a *real* (non-dry-run) order would need `place_order` pre-allowed — revisit
 `ALLOWED_TOOLS` and the in-code guards before ever going live.
+
+### Backtest harness (`crypto_backtest.py`, `scripts/run_crypto_backtest.py`)
+Pure, deterministic: `backtest_market(candles, ...)` replays a series through `analyze_candles`
++ the same trailing-stop/target/fee rules (long-only, one position), and returns return %,
+win rate, max drawdown, and a **buy-and-hold benchmark** (`beats_buy_hold`). The gate before
+going live. **As of 2026-06-17 the EMA/RSI signal loses money and loses to buy-and-hold on
+BTC/ETH/SOL — keep it on paper and improve it (Phase C3) first.**
 
 ### Signal logic (`crypto_signal.analyze_candles`) — deterministic, pure EMA/RSI
 Pure function over candle dicts (oldest first), so the same candles always yield the same

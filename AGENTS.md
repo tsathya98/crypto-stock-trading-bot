@@ -47,6 +47,7 @@ uv run python scripts/run_crypto_agent.py   # deterministic loop (pure EMA/RSI, 
 uv run python scripts/run_claude_agent.py   # Claude-Code brain (Opus 4.8 + WebSearch over the MCP)
 
 uv run python scripts/run_dashboard.py      # local dashboard → http://127.0.0.1:8787 (--narrate for LLM summary)
+uv run python scripts/run_crypto_backtest.py # backtest the signal on real history vs buy-and-hold (net of fees)
 
 # Tests
 uv run pytest                                            # full suite (crypto-only)

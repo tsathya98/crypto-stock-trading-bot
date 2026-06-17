@@ -32,6 +32,7 @@ from app.engine.crypto_signal import analyze_candles
 from app.engine.crypto_trader import execute_order, pair_for
 
 STATE_PATH = settings.data_dir / "crypto" / "agent.json"
+SIGNALS_PATH = settings.data_dir / "crypto" / "signals.json"  # last per-coin read, for the dashboard
 _CASH_BUFFER = 0.97  # size buys below the budget to leave room for fee + slippage
 _LOG_CAP = 200       # recent tick records kept in the state file
 
@@ -126,19 +127,28 @@ async def tick(client: CoinDCXClient) -> dict:
         actions.append({"action": "halt", "drawdown": round(drawdown, 2)})
         book = crypto_book.load_book()
 
-    # 3) Entries — BUY-only (spot can't short), within slots, cash, and the cap.
+    # 3) Read the whole watchlist (every tick, for observability), persist the snapshot.
+    watchlist = [m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()]
+    signals: dict[str, dict] = {}
+    for market in watchlist:
+        try:
+            candles = await client.candles(await pair_for(client, market),
+                                           interval=settings.crypto_candle_interval, limit=120)
+            signals[market] = analyze_candles(candles)
+        except CoinDCXError:
+            continue
+    SIGNALS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SIGNALS_PATH.write_text(json.dumps({"ts": int(time.time() * 1000), "signals": signals}, indent=2))
+
+    # 4) Entries — BUY-only (spot can't short), within slots, cash, and the cap.
     if not state["halted"]:
         open_markets = set(book["open"])
         free_slots = settings.crypto_max_positions - len(open_markets)
-        watchlist = [m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()]
-        for market in watchlist:
+        for market, sig in signals.items():
             if free_slots <= 0:
                 break
             if market in open_markets:
                 continue
-            pair = await pair_for(client, market)
-            candles = await client.candles(pair, interval=settings.crypto_candle_interval, limit=120)
-            sig = analyze_candles(candles)
             if sig["side"] != "BUY" or sig["confidence"] < settings.crypto_min_confidence:
                 continue
             budget = min(settings.crypto_max_order_value, book["cash"]) * _CASH_BUFFER

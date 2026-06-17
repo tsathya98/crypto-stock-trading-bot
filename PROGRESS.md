@@ -61,9 +61,17 @@ before a single rupee goes live.
 - ✅ **Auto-mode brain** — the Claude loop runs under `--permission-mode auto` (classifier vets
   every action; pre-allow only dry-run-guarded tools), not `--dangerously-skip-permissions`.
 - ✅ **Dashboard** (`scripts/run_dashboard.py`, `dashboard/index.html`) — zero-dep read-only
-  viewer of the state files (equity curve, positions, trades, journal) + optional `--narrate`
-  LLM summary panel. Decoupled from the trader; never serves `.env`.
-- ✅ **47 tests pass** (lean crypto-only suite). book/signal 100%, trader 96%, loop 96%.
+  viewer: equity curve (start baseline + gradient + time axis + 1h/24h/7d/All toggle), colored
+  stat cards, scoreboard, agent-liveness chip, open positions w/ stop→target meter, **per-coin
+  signal strip** (BUY/SELL/FLAT + RSI + conf, from `signals.json` the loop writes each tick),
+  **order log**, and a **markdown-rendered** journal + optional `--narrate` LLM summary.
+  Decoupled from the trader; never serves `.env`.
+- ✅ **Backtest harness** (`app/engine/crypto_backtest.py`, `scripts/run_crypto_backtest.py`) —
+  replays real CoinDCX candles through the signal + trailing-stop/target/fee rules and reports
+  return vs **buy-and-hold**, net of fees. **Finding (2026-06-17, 1h × 1000 bars): the EMA/RSI
+  signal LOSES money and loses to buy-and-hold on BTC/ETH/SOL** (BTC −16%, ETH −32%, SOL −32%;
+  win rates 22–38%). → **Do NOT go live on this signal as-is; it needs work (C3) first.**
+- ✅ **51 tests pass** (crypto-only). book/signal/backtest 100%, trader/loop 96%.
 
 ---
 
@@ -85,9 +93,9 @@ before a single rupee goes live.
 ## Roadmap (priority order — safety × effort × value)
 
 ### Phase C1 — Foundation (do first; zero real-money risk)
-- [ ] **1. Paper-trade + backtest harness.** Replay stored candles through `_analyze`,
-      simulate fills against the position model, report win rate / PnL / max drawdown.
-      *Borrow Freqtrade dry-run + backtesting design.* Effort: Med.
+- [x] **1. Paper-trade + backtest harness.** ✅ `crypto_backtest.py` replays candles through
+      `analyze_candles` + trailing-stop/target/fee, reports win rate / return / max drawdown vs
+      buy-and-hold. **Verdict so far: the signal is unprofitable — fix it (C3) before going live.**
 - [x] **2. Position & PnL tracking.** ✅ `app/engine/crypto_book.py` — long-only spot book
       (cash, weighted-avg entry, realised+unrealised PnL, equity), fed by every `place_order`
       fill, marked to live prices by the `get_positions` MCP tool, persisted to

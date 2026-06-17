@@ -26,6 +26,7 @@ class _FakeClient:
 def env(monkeypatch, tmp_path):
     """Isolate all state files and pin dry-run paper settings for the loop."""
     monkeypatch.setattr(crypto_loop, "STATE_PATH", tmp_path / "agent.json")
+    monkeypatch.setattr(crypto_loop, "SIGNALS_PATH", tmp_path / "signals.json")
     monkeypatch.setattr(crypto_book, "POSITIONS_PATH", tmp_path / "positions.json")
     monkeypatch.setattr(crypto_book, "EQUITY_PATH", tmp_path / "equity.json")
     monkeypatch.setattr(crypto_book, "MARKS_PATH", tmp_path / "marks.json")

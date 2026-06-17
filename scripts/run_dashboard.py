@@ -83,6 +83,7 @@ def build_state() -> dict:
         "open_marked": marks.get("open", []),
         "scoreboard": marks.get("scoreboard", {}),
         "marks_ts": marks.get("ts"),
+        "signals": _read_json(CRYPTO / "signals.json", {}),
         "equity": _read_json(CRYPTO / "equity.json", []),
         "orders": _read_json(CRYPTO / "orders.json", [])[-50:],
         "journal": journal,
