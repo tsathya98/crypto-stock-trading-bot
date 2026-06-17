@@ -23,6 +23,7 @@ def backtest_market(
     start_cash: float = 1000.0,
     warmup: int = 50,
     params: dict | None = None,
+    take_profit: bool = False,
 ) -> dict:
     """Replay one market's candles through the signal with realistic exits and fees.
 
@@ -41,6 +42,9 @@ def backtest_market(
         warmup: Bars to skip before trading (the signal needs ≥ its regime EMA period).
         params: Optional signal-parameter overrides passed to ``analyze_candles``
             (used by the walk-forward optimiser).
+        take_profit: If True, also exit when a bar's high reaches the signal's
+            ``target`` (sell into strength) — used by mean-reversion, where you bank
+            the bounce rather than let it run. Trend mode leaves this off.
 
     Returns:
         ``{bars, trades, wins, win_rate, net_pnl, return_pct, buy_hold_pct,
@@ -59,10 +63,15 @@ def backtest_market(
             if pos:
                 pos["hw"] = max(pos["hw"], high)
                 pos["stop"] = max(pos["stop"], pos["hw"] - atr_trail_mult * pos["atr"])
-                if low <= pos["stop"]:
-                    proceeds = pos["qty"] * pos["stop"]
+                exit_price = None
+                if low <= pos["stop"]:                                  # stop first (pessimistic)
+                    exit_price = pos["stop"]
+                elif take_profit and pos["target"] and high >= pos["target"]:
+                    exit_price = pos["target"]                          # bank the reversion bounce
+                if exit_price is not None:
+                    proceeds = pos["qty"] * exit_price
                     cash = proceeds - proceeds * fee_pct / 100
-                    trades.append({"entry": round(pos["entry"], 4), "exit": round(pos["stop"], 4),
+                    trades.append({"entry": round(pos["entry"], 4), "exit": round(exit_price, 4),
                                    "net_pnl": round(cash - pos["cost"], 2)})
                     pos = None
             if not pos:
@@ -70,7 +79,7 @@ def backtest_market(
                 if sig["side"] == "BUY" and sig["confidence"] >= min_confidence:
                     qty = (cash - cash * fee_pct / 100) / price
                     pos = {"entry": price, "qty": qty, "cost": cash, "stop": sig["stop"],
-                           "atr": sig["atr"] or price * 0.01, "hw": price}
+                           "target": sig["target"], "atr": sig["atr"] or price * 0.01, "hw": price}
                     cash = 0.0
         equity.append({"ts": ts, "equity": round(cash + (pos["qty"] * price if pos else 0.0), 2)})
 

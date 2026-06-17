@@ -24,7 +24,7 @@ from app.config.settings import settings
 from app.engine.coindcx import CoinDCXClient, CoinDCXError
 from app.engine.crypto_scanner import liquid_markets
 from app.engine.crypto_trader import pair_for
-from app.engine.crypto_walkforward import walk_forward
+from app.engine.crypto_walkforward import REVERSION_GRID, walk_forward
 
 
 async def main() -> None:
@@ -33,6 +33,8 @@ async def main() -> None:
     parser.add_argument("--markets", nargs="*", help="markets (default: CRYPTO_WATCHLIST)")
     parser.add_argument("--top", type=int, default=0,
                         help="instead, walk-forward the N most-liquid quote markets (unbiased multi-coin)")
+    parser.add_argument("--mode", choices=["trend", "reversion"], default="trend",
+                        help="strategy family: momentum trend (default) or mean-reversion")
     parser.add_argument("--interval", default="4h", help="candle interval (1m/5m/15m/1h/4h/1d)")
     parser.add_argument("--limit", type=int, default=1000, help="candles to fetch per market")
     parser.add_argument("--train", type=int, default=300, help="in-sample bars per window")
@@ -46,7 +48,9 @@ async def main() -> None:
         markets = [m for m, _ in await liquid_markets(client, quote=settings.crypto_quote, n=args.top)]
     else:
         markets = args.markets or [m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()]
-    print(f"Walk-forward — {args.interval}, {args.limit} bars, train {args.train} / test {args.test}, "
+    grid = REVERSION_GRID if args.mode == "reversion" else None
+    take_profit = args.mode == "reversion"
+    print(f"Walk-forward [{args.mode}] — {args.interval}, {args.limit} bars, train {args.train} / test {args.test}, "
           f"fee {settings.crypto_fee_pct}%/side, {len(markets)} markets\n")
     header = f"{'MARKET':<9}{'WINDOWS':>8}{'OOS_TRD':>8}{'WIN%':>6}{'OOS_RET%':>10}{'B&H%':>9}  VERDICT"
     print(header); print("-" * len(header))
@@ -56,8 +60,9 @@ async def main() -> None:
         for market in markets:
             try:
                 candles = await client.candles(await pair_for(client, market), interval=args.interval, limit=args.limit)
-                wf = walk_forward(candles, train=args.train, test=args.test,
-                                  fee_pct=settings.crypto_fee_pct, start_cash=args.start_cash)
+                wf = walk_forward(candles, grid=grid, train=args.train, test=args.test,
+                                  fee_pct=settings.crypto_fee_pct, start_cash=args.start_cash,
+                                  take_profit=take_profit)
             except CoinDCXError as exc:
                 print(f"{market:<9} skipped — {exc}")
                 continue
@@ -72,10 +77,8 @@ async def main() -> None:
             done.append(wf)
             if args.verbose:
                 for w in wf["windows"]:
-                    p = w["params"]
-                    flags = ("+macd" if p.get("use_macd") else "") + ("+vol" if p.get("use_volume") else "")
-                    print(f"    @{w['start']:>4} regime{p['ema_regime']} rsi{p['rsi_buy']} "
-                          f"trail{p['atr_trail_mult']} conf{p['min_confidence']}{flags} | "
+                    chosen = " ".join(f"{k}={v}" for k, v in w["params"].items() if k != "mode")
+                    print(f"    @{w['start']:>4} {chosen} | "
                           f"train {w['train_return_pct']:>7}%  ->  test {w['test_return_pct']:>7}% "
                           f"(B&H {w['test_buy_hold_pct']:>7}%, {w['test_trades']} trades)")
     finally:

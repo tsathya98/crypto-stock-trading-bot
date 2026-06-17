@@ -28,11 +28,23 @@ DEFAULT_GRID: dict[str, list] = {
     "use_volume": [False, True],    # require above-average volume
 }
 
+# Mean-reversion grid (buy oversold dips, bank the bounce via take-profit). The
+# opposite hypothesis to momentum — run with ``take_profit=True``.
+REVERSION_GRID: dict[str, list] = {
+    "mode": ["reversion"],
+    "rsi_oversold": [25, 30, 35],
+    "reversion_regime": [False, True],   # buy any oversold dip vs. only dips in an uptrend
+    "ema_regime": [50, 100],
+    "atr_trail_mult": [2.0, 3.0],
+    "min_confidence": [0.4],             # reversion confidence is inherently modest; don't over-gate
+}
+
 # Which grid keys are signal-shape params (passed to analyze_candles) vs execution params.
-_SIGNAL_KEYS = {"ema_regime", "rsi_buy", "use_macd", "use_volume"}
+_SIGNAL_KEYS = {"ema_regime", "rsi_buy", "use_macd", "use_volume", "mode", "rsi_oversold", "reversion_regime"}
 
 
-def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float, warmup: int) -> dict:
+def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float,
+         warmup: int, take_profit: bool) -> dict:
     """Backtest one parameter combo, splitting signal params from execution params.
 
     Args:
@@ -41,6 +53,7 @@ def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float, wa
         fee_pct: Per-side fee %.
         start_cash: Starting cash for the slice.
         warmup: Bars to skip before trading.
+        take_profit: Honour the signal's target as a take-profit exit (reversion).
 
     Returns:
         The ``backtest_market`` metrics dict for this combo.
@@ -53,6 +66,7 @@ def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float, wa
         fee_pct=fee_pct,
         start_cash=start_cash,
         warmup=warmup,
+        take_profit=take_profit,
     )
 
 
@@ -65,6 +79,7 @@ def walk_forward(
     step: int | None = None,
     fee_pct: float = 0.5,
     start_cash: float = 1000.0,
+    take_profit: bool = False,
 ) -> dict:
     """Roll a train→test window across candles, optimising in-sample and scoring out-of-sample.
 
@@ -82,6 +97,8 @@ def walk_forward(
         step: Bars to advance each window (defaults to ``test``, i.e. non-overlapping OOS).
         fee_pct: Per-side fee %.
         start_cash: Notional starting cash per slice (returns are scale-free).
+        take_profit: Pass through to the backtest (True for the reversion grid, which
+            banks the bounce at its target instead of trailing).
 
     Returns:
         ``{n_windows, oos_return_pct, oos_buy_hold_pct, oos_trades, oos_win_rate,
@@ -99,11 +116,11 @@ def walk_forward(
     while start + train + test <= len(candles):
         train_slice = candles[start : start + train]
         best_combo, best_m = max(
-            ((c, _run(train_slice, c, fee_pct, start_cash, warmup)) for c in combos),
+            ((c, _run(train_slice, c, fee_pct, start_cash, warmup, take_profit)) for c in combos),
             key=lambda cm: cm[1]["return_pct"],
         )
         test_slice = candles[start + train - warmup : start + train + test]  # warmup prefix + test bars
-        tm = _run(test_slice, best_combo, fee_pct, start_cash, warmup)
+        tm = _run(test_slice, best_combo, fee_pct, start_cash, warmup, take_profit)
         eq_mult *= 1 + tm["return_pct"] / 100
         bh_mult *= 1 + tm["buy_hold_pct"] / 100
         oos_trades += tm["trades"]

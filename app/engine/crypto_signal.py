@@ -117,6 +117,8 @@ SIGNAL_DEFAULTS = {
     "atr_period": 14, "atr_stop_mult": 1.5, "atr_target_mult": 2.25,
     "macd_fast": 12, "macd_slow": 26, "macd_signal": 9, "use_macd": False,  # MACD line > signal confirms a BUY
     "vol_period": 20, "use_volume": False,             # last volume above its average confirms a BUY
+    "mode": "trend",                                   # "trend" (momentum) or "reversion" (buy oversold dips)
+    "rsi_oversold": 30, "reversion_regime": True,      # reversion: BUY when RSI ≤ oversold (optionally only in an uptrend)
 }
 
 
@@ -151,24 +153,40 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
     atr_val = atr(candles, p["atr_period"]) or price * 0.01  # absolute price units; small fallback
     trend_up = ema_fast > ema_slow
     regime_up = price > ema_regime     # higher-timeframe trend filter
-    confirms = True                    # optional MACD / volume confirmation on the long side
-    if p["use_macd"]:
-        macd_line, macd_sig = macd(closes, p["macd_fast"], p["macd_slow"], p["macd_signal"])
-        confirms = confirms and macd_line > macd_sig
-    if p["use_volume"]:
-        vols = [float(c.get("volume") or 0) for c in candles]
-        if len(vols) > p["vol_period"]:
-            confirms = confirms and vols[-1] >= sum(vols[-p["vol_period"] - 1:-1]) / p["vol_period"]
-    bull = regime_up and trend_up and r >= p["rsi_buy"] and confirms
-    bear = (not trend_up) and r <= p["rsi_sell"]  # informational only — spot is long-only
-    if bull:
-        side, conf = "BUY", min(1.0, 0.4 + (r - p["rsi_buy"]) / 90 + abs(ema_fast - ema_slow) / price)
-        stop, target = price - p["atr_stop_mult"] * atr_val, price + p["atr_target_mult"] * atr_val
-    elif bear:
-        side, conf = "SELL", min(1.0, 0.4 + (p["rsi_sell"] - r) / 90 + abs(ema_fast - ema_slow) / price)
-        stop, target = price + p["atr_stop_mult"] * atr_val, price - p["atr_target_mult"] * atr_val
+    if p["mode"] == "reversion":
+        # Mean-reversion: buy oversold dips expecting a bounce back toward the mean
+        # (optionally only when the higher-timeframe trend is still up — buy the dip,
+        # don't catch a falling knife). The opposite instinct to the momentum mode.
+        bull = r <= p["rsi_oversold"] and (regime_up if p["reversion_regime"] else True)
+        if bull:
+            side, conf = "BUY", min(1.0, 0.4 + (p["rsi_oversold"] - r) / 90)
+            stop = price - p["atr_stop_mult"] * atr_val
+            target = ema_slow if ema_slow > price else price + p["atr_target_mult"] * atr_val
+        else:
+            side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
+        reason = (f"reversion: RSI {r:.0f} {'≤' if bull else '>'} {p['rsi_oversold']}"
+                  + (f", {'above' if regime_up else 'below'} EMA{p['ema_regime']}" if p["reversion_regime"] else ""))
     else:
-        side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
+        confirms = True                # optional MACD / volume confirmation on the long side
+        if p["use_macd"]:
+            macd_line, macd_sig = macd(closes, p["macd_fast"], p["macd_slow"], p["macd_signal"])
+            confirms = confirms and macd_line > macd_sig
+        if p["use_volume"]:
+            vols = [float(c.get("volume") or 0) for c in candles]
+            if len(vols) > p["vol_period"]:
+                confirms = confirms and vols[-1] >= sum(vols[-p["vol_period"] - 1:-1]) / p["vol_period"]
+        bull = regime_up and trend_up and r >= p["rsi_buy"] and confirms
+        bear = (not trend_up) and r <= p["rsi_sell"]  # informational only — spot is long-only
+        if bull:
+            side, conf = "BUY", min(1.0, 0.4 + (r - p["rsi_buy"]) / 90 + abs(ema_fast - ema_slow) / price)
+            stop, target = price - p["atr_stop_mult"] * atr_val, price + p["atr_target_mult"] * atr_val
+        elif bear:
+            side, conf = "SELL", min(1.0, 0.4 + (p["rsi_sell"] - r) / 90 + abs(ema_fast - ema_slow) / price)
+            stop, target = price + p["atr_stop_mult"] * atr_val, price - p["atr_target_mult"] * atr_val
+        else:
+            side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
+        reason = (f"{'above' if regime_up else 'below'} EMA{p['ema_regime']}, "
+                  f"EMA{p['ema_fast']} {'>' if trend_up else '<='} EMA{p['ema_slow']}, RSI {r:.0f}")
     return {
         "price": round(price, 4),
         "ema9": round(ema_fast, 4),
@@ -180,6 +198,5 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
         "confidence": round(conf, 2),
         "stop": round(stop, 4),
         "target": round(target, 4),
-        "reason": f"{'above' if regime_up else 'below'} EMA{p['ema_regime']}, "
-                  f"EMA{p['ema_fast']} {'>' if trend_up else '<='} EMA{p['ema_slow']}, RSI {r:.0f}",
+        "reason": reason,
     }

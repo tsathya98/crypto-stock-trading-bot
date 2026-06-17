@@ -24,3 +24,20 @@ def test_walk_forward_no_windows_when_series_too_short():
     """Fewer bars than train+test produces zero windows rather than erroring."""
     wf = crypto_walkforward.walk_forward(_candles([100.0] * 30), grid=_GRID, train=60, test=20)
     assert wf["n_windows"] == 0 and wf["windows"] == []
+
+
+_REVERSION_GRID = {
+    "mode": ["reversion"], "rsi_oversold": [35], "reversion_regime": [False],
+    "ema_regime": [20], "atr_trail_mult": [3.0], "min_confidence": [0.4],
+}
+
+
+def test_walk_forward_reversion_mode_with_take_profit():
+    """Reversion mode + take_profit runs end-to-end on an oscillating series."""
+    closes = []
+    for _ in range(8):
+        closes += [100.0 - i for i in range(10)] + [90.0 + i for i in range(10)]  # saw-tooth dips/bounces
+    wf = crypto_walkforward.walk_forward(_candles(closes), grid=_REVERSION_GRID,
+                                         train=60, test=20, take_profit=True)
+    assert wf["n_windows"] >= 1
+    assert wf["oos_trades"] >= 1 and "oos_return_pct" in wf

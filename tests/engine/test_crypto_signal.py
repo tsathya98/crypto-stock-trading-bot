@@ -54,3 +54,11 @@ def test_use_volume_gate_blocks_buy():
     candles[-1]["volume"] = 1  # last bar volume far below its average
     assert analyze_candles(candles, {"use_volume": True})["side"] == "FLAT"
     assert analyze_candles(candles)["side"] == "BUY"  # without the gate it still buys
+
+
+def test_reversion_mode_buys_oversold():
+    """Reversion buys an oversold dip; momentum mode reads the same series as SELL."""
+    closes = [100.0 - i for i in range(60)]  # falling → RSI ~0 (oversold), price below EMA50
+    assert analyze_candles(_candles(closes), {"mode": "reversion", "reversion_regime": False})["side"] == "BUY"
+    assert analyze_candles(_candles(closes), {"mode": "reversion", "reversion_regime": True})["side"] == "FLAT"  # not in uptrend
+    assert analyze_candles(_candles(closes))["side"] == "SELL"  # momentum mode
