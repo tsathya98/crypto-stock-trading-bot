@@ -1,7 +1,7 @@
 """Local dashboard for the crypto agent — deterministic, read-only, zero deps.
 
-Serves one self-contained page (`dashboard/index.html`) plus a `/state` JSON
-endpoint that reads the agent's state files and returns them. It computes
+Serves the built React app (`frontend/dist`, made by `npm run build`) plus a
+`/state` JSON endpoint that reads the agent's state files and returns them. It computes
 nothing and trades nothing — it just renders the *facts* the trader writes
 (`data/crypto/{marks,equity,positions,orders}.json`) and the agent's *reasoning*
 (`agent/JOURNAL.md`). Decoupled by design: if the agent dies the dashboard still
@@ -21,6 +21,7 @@ Usage:
 
 import argparse
 import json
+import mimetypes
 import subprocess
 import sys
 import threading
@@ -33,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.config.settings import settings
 
-DASH_HTML = ROOT / "dashboard" / "index.html"
+DIST = ROOT / "frontend" / "dist"  # built Vite + React app (run `npm run build` in frontend/)
 CRYPTO = settings.data_dir / "crypto"
 JOURNAL = ROOT / "agent" / "JOURNAL.md"
 SUMMARY = ROOT / "agent" / "SUMMARY.md"
@@ -105,13 +106,19 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
-        """Route GET / to the page and GET /state to the JSON; else 404."""
+        """Serve /state (JSON) and the built SPA from frontend/dist (with SPA fallback)."""
         if self.path.startswith("/state"):
             self._send(json.dumps(build_state()).encode(), "application/json")
-        elif self.path in ("/", "/index.html"):
-            self._send(DASH_HTML.read_bytes(), "text/html; charset=utf-8")
-        else:
-            self.send_error(404)
+            return
+        if not DIST.exists():
+            self.send_error(503, "frontend not built — run `npm run build` in frontend/")
+            return
+        rel = self.path.split("?", 1)[0].lstrip("/") or "index.html"
+        target = (DIST / rel).resolve()
+        if not target.is_file() or not target.is_relative_to(DIST):
+            target = DIST / "index.html"  # SPA fallback; never escapes dist
+        ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        self._send(target.read_bytes(), ctype)
 
     def log_message(self, *_a) -> None:  # silence per-request logging
         """Suppress the default stderr request log."""
