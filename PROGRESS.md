@@ -1,4 +1,143 @@
-# NSE/BSE Intraday Trading Bot — Progress Log
+# PROGRESS — Crypto Agent Roadmap & Build Log
+
+> **Read this first when picking up on another machine.** This is the active plan for the
+> **crypto agent** (the primary app). It is distilled from the deep-research report at
+> [`docs/research/2026-06-17-feature-research.md`](docs/research/2026-06-17-feature-research.md)
+> — that report has the evidence and sources behind every decision here.
+>
+> The original NSE stock-bot progress log is preserved below under
+> **[Inherited stock engine — historical progress log](#inherited-stock-engine--historical-progress-log)**.
+
+**Repo:** `crypto-stock-trading-bot` (private) · **Exchange:** CoinDCX spot, INR ·
+**Capital:** ~₹1,100 · **Per-order cap:** ₹500 · **Mode:** `CRYPTO_DRY_RUN=true`
+**Updated:** 2026-06-17
+
+---
+
+## Guiding principle
+
+With ~₹1,100 and a ₹500/order cap, **no feature makes meaningful money.** Build for
+**safety, learning, and not losing the ₹1,100** — not alpha. Prove every signal on paper
+before a single rupee goes live.
+
+---
+
+## Current state (done ✅)
+
+- ✅ CoinDCX client (`app/engine/coindcx.py`) — HMAC-SHA256 signing, public market data,
+  signed balances/orders, retries + backoff. No withdrawal endpoint = funds safe.
+- ✅ MCP server (`mcp_server.py`, FastMCP/stdio) — `get_markets`, `get_ticker`, `analyze`,
+  `get_balance`, `place_order`, `get_open_orders`, `cancel_order`, `trade_log`.
+- ✅ Deterministic signal (`_analyze`) — EMA9/21 trend + RSI14 momentum → BUY/SELL/FLAT +
+  confidence + stop + target. Reuses `app/strategies/base.py` indicators.
+- ✅ Order safety: dry-run default, per-order value cap, min_quantity/min_notional
+  enforcement, audit log to `data/crypto/orders.json`.
+- ✅ Tests pass; docs (README/CLAUDE/AGENTS) rewritten crypto-first; CoinDCX API skill.
+- ✅ Live keys in `.env` (gitignored). Balance read works (~₹1,100). Dry-run order flow
+  verified.
+
+---
+
+## Hard constraints (do NOT design around these wrong)
+
+1. **Spot = market + limit orders only. No native OCO.** `stop_limit`/`take_profit` are
+   margin/futures (spot-API exposure is ambiguous). → **Emulate trailing stop / TP / OCO
+   as local polling logic** that fires a market/limit order on trigger.
+2. **Spot can't short.** SELL is only actionable if the coin is already held.
+3. **CoinDCX is NOT in ccxt or Freqtrade.** Keep the bespoke HMAC client. Borrow signing
+   patterns from `svamja/coindcx-python`.
+4. **Freqtrade is GPLv3** — study/reimplement patterns, never copy code into this repo.
+5. **No-backend loop security:** `--dangerously-skip-permissions` = unrestricted shell.
+   Sandbox it. Keep withdrawal off (done) and `CRYPTO_DRY_RUN=true` until paper-proven.
+
+---
+
+## Roadmap (priority order — safety × effort × value)
+
+### Phase C1 — Foundation (do first; zero real-money risk)
+- [ ] **1. Paper-trade + backtest harness.** Replay stored candles through `_analyze`,
+      simulate fills against the position model, report win rate / PnL / max drawdown.
+      *Borrow Freqtrade dry-run + backtesting design.* Effort: Med.
+- [ ] **2. Position & PnL tracking.** New: open-position state (avg entry, qty, side),
+      unrealized + realized PnL, equity. Persist to `data/crypto/positions.json` and
+      `data/crypto/equity.json` — **the JSON the frontend reads.** *Borrow Freqtrade Trade
+      model; balances via `svamja/coindcx-python`.* Effort: Low. **← recommended starting
+      point; prerequisite for everything else.**
+
+### Phase C2 — Risk controls (before going live)
+- [ ] **3. Local trailing stop + take-profit.** Poll price; on trigger fire a market/limit
+      exit. *Borrow Freqtrade's 5 stoploss modes (static / trailing / trailing+positive /
+      after-offset / custom).* Effort: Med.
+- [ ] **4. Max-drawdown kill switch.** One file flag halts trading if equity drops X% from
+      peak. *Borrow Freqtrade `max_drawdown` protection.* Effort: Low.
+
+### Phase C3 — Signal & sizing quality
+- [ ] **5. HTF trend filter + richer indicators** (MACD, ATR-based stops, volume). Extend
+      `_analyze` — NOT a chart scraper. ATR replaces raw candle-range stop sizing.
+      Effort: Low–Med.
+- [ ] **6. Risk-per-trade sizing.** `qty = (capital × risk%) / stop_distance` (mirror the
+      stock engine's `RiskManager`). Effort: Low.
+
+### Phase C4 — Advanced (optional, higher risk)
+- [ ] **7. Bounded DCA** via an `adjust_trade_position()`-style callback. **MUST** cap max
+      adjustments per position AND gate every re-entry on a new candle (DCA landmine — see
+      report). Effort: Med.
+- [ ] **8. Multi-symbol scanning** — rank `analyze()` across a watchlist; act on the best.
+
+### Phase C5 — 24/7 loop + frontend (last; needs cost rails)
+- [ ] **9. Autonomous loop** ("Ralph" pattern). Sleep-based (check every 5–15 min or on
+      candle close — **do NOT spin continuously**, Opus burns the budget). External
+      markdown/JSON state per iteration. *Borrow `continuous-claude` / `ralph-claude-code`.*
+- [ ] **10. Cost & runaway rails.** `--max-cost` + `--max-duration` + rate limit + circuit
+      breaker (3 no-progress / 5 identical-error) + external watchdog. **Layer multiple —
+      ralph #113 shows a single exit-gate can fail.**
+- [ ] **11. No-backend frontend.** Static dashboard reads `positions.json` / `equity.json`
+      / `orders.json`. Surface cost via a `claude-dashboard`-style file reader (display
+      only; the hard cap is `--max-cost`).
+
+---
+
+## Borrow-from map
+
+| Need | Source | Note |
+|---|---|---|
+| Paper trade, backtest, hyperopt, whitelist, PnL, plotting | **Freqtrade** | GPLv3; patterns only; no CoinDCX |
+| 5 stoploss modes, DCA `adjust_trade_position()` | **Freqtrade** | watch the DCA re-entry hazard |
+| CoinDCX HMAC signing & order placement reference | **`svamja/coindcx-python`** | unofficial; directly readable |
+| 24/7 loop, external-file state, exit gates | **`continuous-claude`, `ralph-claude-code`** | `--max-cost`/`--max-runs`/`--max-duration` |
+| No-backend cost/state dashboard | **`claude-dashboard`** | display-only |
+
+---
+
+## Open questions to resolve on the live account
+
+1. Does the CoinDCX **spot** trading API accept `stop_limit`/`take_profit` `order_type`,
+   or only margin/UI? (docs conflict) → test with a tiny order.
+2. Does CoinDCX expose a **websocket** price feed? Documented REST rate limits per endpoint?
+   (decides poll vs stream for Phase C5)
+3. Real Claude Code monthly cost of the loop at a given poll interval — does it stay under
+   $1,500/mo, or must it idle most of the time? (measure)
+
+---
+
+## Going-live checklist (only after Phase C1–C4 paper-proven)
+
+1. Signal proven on paper (Phase C1 harness, positive over a meaningful sample).
+2. Trailing stop + max-drawdown kill switch in place (Phase C2).
+3. Set `CRYPTO_DRY_RUN=false`.
+4. Place **one tiny real order** (~₹50, well under cap) as a deliberate live smoke test
+   (CoinDCX has no testnet — this is the real-API rehearsal).
+5. Only then let the loop run, with all Phase C5 cost rails active.
+
+---
+---
+
+# Inherited stock engine — historical progress log
+
+> Everything below is the original **NSE intraday stock-bot** progress log, preserved
+> from the fork. The crypto agent reuses its indicators (`strategies/base.py`) and
+> paper-book pattern, but this engine is **secondary** now. See the crypto roadmap above
+> for active work.
 
 ## What This Is
 

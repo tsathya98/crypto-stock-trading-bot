@@ -18,6 +18,12 @@ the stock engine's proven indicators and paper-book patterns.
 > you explicitly flip the switch.** A trading strategy you haven't validated will
 > lose money faster on autopilot, not slower. Prove the signal on paper first.
 
+> 📍 **Roadmap & next steps:** see [`PROGRESS.md`](PROGRESS.md) for the prioritized
+> feature plan (paper-trading harness → position/PnL tracking → trailing stops → 24/7
+> loop), and [`docs/research/2026-06-17-feature-research.md`](docs/research/2026-06-17-feature-research.md)
+> for the deep-research report (what to borrow from Freqtrade / `svamja/coindcx-python`,
+> CoinDCX spot constraints, and the honest verdict on the "$3,800/week MCP" article).
+
 ---
 
 ## How it works

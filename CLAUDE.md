@@ -13,6 +13,16 @@ indicators (`ema`/`rsi`) and paper-book patterns.
 Why crypto: it needs **no static IP** (SEBI's static-IP mandate applies to Indian stock
 APIs only) and trades 24/7, so it can run unattended on an always-on machine.
 
+## Roadmap & research (read before adding features)
+
+The prioritized build plan is in **`PROGRESS.md`** (crypto roadmap at the top; the
+inherited stock log below it). The evidence behind it — what to borrow from Freqtrade /
+`svamja/coindcx-python`, CoinDCX spot constraints (market+limit only, no native OCO →
+emulate stops locally), the 24/7 no-backend loop pattern with cost rails, and the verdict
+on the reference "$3,800/week MCP" article — is in
+**`docs/research/2026-06-17-feature-research.md`**. Next up: paper-trade/backtest harness +
+position/PnL tracking (`data/crypto/positions.json`, `data/crypto/equity.json`).
+
 ## Commands
 
 Dependencies are managed with **uv** (`uv.lock` is the source of truth; `.python-version`
