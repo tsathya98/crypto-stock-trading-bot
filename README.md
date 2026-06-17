@@ -81,13 +81,16 @@ net of fees — run this *before* trusting any of it:
 uv run python scripts/run_crypto_backtest.py            # watchlist, 1h, 1000 bars
 ```
 
-**Watch it like Grafana** — a zero-dependency local dashboard reads the agent's state
-files (equity curve, open positions, trades, per-coin signals, orders) and its markdown
-journal, no LLM in the loop:
+**Watch it like Grafana** — a live local dashboard (Vite + React + Tailwind) reads the
+agent's state files (equity curve, open positions, trades, per-coin signals, orders) and its
+markdown journal over a zero-dependency Python `/state` API, no LLM in the loop. **Build the
+frontend once**, then run the server (it serves the built app + the API):
 
 ```bash
+cd frontend && npm install && npm run build && cd ..   # one-time (output frontend/dist)
 uv run python scripts/run_dashboard.py            # → http://127.0.0.1:8787
 uv run python scripts/run_dashboard.py --narrate  # + an LLM-written plain-English summary panel
+# Dashboard hacking: `cd frontend && npm run dev` (port 5173, HMR, proxies /state → 8787)
 ```
 
 ### Get a CoinDCX API key
@@ -214,7 +217,7 @@ rehearsal.
 | Paper book | `app/engine/crypto_book.py` | Positions, realised/unrealised PnL, equity curve |
 | Deterministic brain | `app/engine/crypto_loop.py`, `scripts/run_crypto_agent.py` | Trailing stop + kill switch + entries |
 | Claude-Code brain | `agent/PLAYBOOK.md`, `scripts/run_claude_agent.py` | Opus loop over the MCP + WebSearch |
-| Dashboard | `dashboard/index.html`, `scripts/run_dashboard.py` | Read-only file viewer (facts) + optional LLM narrator |
+| Dashboard | `frontend/` (Vite + React + Tailwind), `scripts/run_dashboard.py` (`/state` API) | Live read-only viewer (facts) + optional LLM narrator |
 | Backtest | `app/engine/crypto_backtest.py`, `scripts/run_crypto_backtest.py` | Replays history through the signal; return vs buy-and-hold, net of fees |
 | Settings | `app/config/settings.py` | `coindcx_*`, `crypto_*` knobs |
 | API reference | `.claude/skills/coindcx-api/SKILL.md` | Auth, endpoints, signing, gotchas |

@@ -188,13 +188,21 @@ source). The paper book (above) is the one piece of crypto *state*. Everything i
 Crypto persistence is `data/crypto/orders.json` (audit log) + `positions.json` /
 `equity.json` / `marks.json` (paper book); `data/` is root-anchored in `.gitignore` (`/data/`).
 
-### Dashboard (`scripts/run_dashboard.py`, `dashboard/index.html`)
+### Dashboard (`scripts/run_dashboard.py` API + `frontend/` React app)
 A **read-only, deterministic** viewer — the "facts" layer, decoupled from the trader so
-neither can crash the other. A stdlib `http.server` (zero deps) serves the single HTML page
-+ a `/state` endpoint that reads the whitelisted state files (`marks/equity/positions/orders.json`
-+ `agent/JOURNAL.md` + `agent/SUMMARY.md`) and returns them as JSON; the page polls it every
-5s and draws the equity curve (hand-rolled canvas), positions, trades, and journal. **Never
-serves the repo/`.env`** — only the whitelisted files (a plain static server from root would
-leak secrets). Optional **`--narrate`**: a background thread has `claude` (auto mode,
-read-only) periodically rewrite `agent/SUMMARY.md` — the LLM "narrator" panel on top of the
-deterministic numbers. Narrator failure is caught and never stops serving.
+neither can crash the other. Two pieces:
+- **Backend** (`scripts/run_dashboard.py`) — a stdlib `http.server` (zero Python deps) that
+  serves a `/state` endpoint reading the whitelisted state files
+  (`marks/equity/positions/orders/signals.json` + `agent/JOURNAL.md` + `agent/SUMMARY.md`) as
+  JSON, and serves the **built SPA** from `frontend/dist` for everything else. **Never serves the
+  repo/`.env`** — `/state` is fixed and static paths can't escape `dist` (path-traversal guarded).
+- **Frontend** (`frontend/`) — a **Vite + React + TypeScript + Tailwind v4** app (charts via
+  Recharts, animations via Framer Motion, markdown via react-markdown). It polls `/state` every
+  5s and renders stat cards, an interactive equity curve, signals, positions, trades, the order
+  log, and the journal. **Build once with `npm install && npm run build` in `frontend/`** (output
+  `frontend/dist/`, gitignored); the Python server then serves it. Dev: `npm run dev` (port 5173,
+  proxies `/state` → 8787) for HMR.
+
+Optional **`--narrate`**: a background thread has `claude` (auto mode, read-only) periodically
+rewrite `agent/SUMMARY.md` — the LLM "narrator" panel on top of the deterministic numbers.
+Narrator failure is caught and never stops serving.

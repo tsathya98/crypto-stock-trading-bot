@@ -60,12 +60,13 @@ before a single rupee goes live.
   data, API, React dashboard, ~40 files); kept only `ema`/`rsi` (inlined). Deps trimmed to 5.
 - ✅ **Auto-mode brain** — the Claude loop runs under `--permission-mode auto` (classifier vets
   every action; pre-allow only dry-run-guarded tools), not `--dangerously-skip-permissions`.
-- ✅ **Dashboard** (`scripts/run_dashboard.py`, `dashboard/index.html`) — zero-dep read-only
-  viewer: equity curve (start baseline + gradient + time axis + 1h/24h/7d/All toggle), colored
-  stat cards, scoreboard, agent-liveness chip, open positions w/ stop→target meter, **per-coin
-  signal strip** (BUY/SELL/FLAT + RSI + conf, from `signals.json` the loop writes each tick),
-  **order log**, and a **markdown-rendered** journal + optional `--narrate` LLM summary.
-  Decoupled from the trader; never serves `.env`.
+- ✅ **Dashboard** (`scripts/run_dashboard.py` `/state` API + `frontend/` Vite/React/Tailwind v4)
+  — live read-only viewer: interactive equity curve (Recharts, gradient + start baseline + time
+  axis + 1h/24h/7d/All toggle + hover tooltip), animated stat cards, scoreboard, agent-liveness
+  chip + auto-refresh pulse, open positions w/ stop, **per-coin signal strip** (BUY/SELL/FLAT +
+  RSI + conf bar, from `signals.json` the loop writes each tick), **order log**, and a
+  **markdown-rendered** journal + optional `--narrate` LLM summary. Polls `/state` every 5s.
+  Decoupled from the trader; the Python server never serves `.env` (path-traversal guarded).
 - ✅ **Backtest harness** (`app/engine/crypto_backtest.py`, `scripts/run_crypto_backtest.py`) —
   replays real CoinDCX candles through the signal + trailing-stop/target/fee rules and reports
   return vs **buy-and-hold**, net of fees.
@@ -149,10 +150,11 @@ before a single rupee goes live.
 - [~] **10. Cost & runaway rails.** Largely **N/A** for the deterministic loop (no per-tick LLM
       spend). Done: resilient tick (won't die on one error), kill switch, value cap. Not done:
       external watchdog / max-runtime gate. Revisit only if a Claude-driven loop is ever added.
-- [x] **11. No-backend frontend.** ✅ `scripts/run_dashboard.py` + `dashboard/index.html` —
-      stdlib server (zero deps) reads `marks/equity/positions/orders.json` + the journal and
-      renders equity curve / positions / trades / reasoning. `--narrate` adds an LLM summary
-      panel (the "facts deterministic, narrator on top" design). Whitelisted files only (no `.env`).
+- [x] **11. Frontend.** ✅ `scripts/run_dashboard.py` (`/state` API, zero Python deps) + a
+      `frontend/` Vite + React + Tailwind v4 SPA that reads `marks/equity/positions/orders/
+      signals.json` + the journal and renders an interactive equity curve / positions / trades /
+      reasoning. `--narrate` adds an LLM summary panel (the "facts deterministic, narrator on top"
+      design). `/state` whitelisted + static paths can't escape `dist` (no `.env` leak).
 
 ---
 

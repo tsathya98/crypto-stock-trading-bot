@@ -144,13 +144,17 @@ no-backend frontend will read. Keyed by market symbol, stamped in millisecond UT
 The `get_positions` tool marks the open markets to live tickers. `mark()` also writes the
 marked view to `marks.json` for the dashboard. Pure given `prices` — unit-tested without the network.
 
-### Dashboard (`scripts/run_dashboard.py`, `dashboard/index.html`)
-Read-only, deterministic viewer decoupled from the trader. A stdlib `http.server` (zero deps)
-serves one HTML page + a `/state` endpoint reading the whitelisted state files
-(`marks/equity/positions/orders.json` + `agent/JOURNAL.md` + `agent/SUMMARY.md`); the page polls
-every 5s and draws equity/positions/trades/journal. **Never serves `.env`** — whitelisted files
-only. Optional `--narrate`: a background thread has `claude` (auto mode, read-only) periodically
-rewrite `agent/SUMMARY.md` (the LLM "narrator" panel); its failure never stops serving.
+### Dashboard (`scripts/run_dashboard.py` API + `frontend/` React app)
+Read-only, deterministic viewer decoupled from the trader. The stdlib `http.server` (zero Python
+deps) serves a `/state` endpoint reading the whitelisted state files
+(`marks/equity/positions/orders/signals.json` + `agent/JOURNAL.md` + `agent/SUMMARY.md`) and the
+built SPA from `frontend/dist` for everything else. **Never serves `.env`** — `/state` is fixed and
+static paths can't escape `dist`. The frontend is **Vite + React + TS + Tailwind v4** (Recharts,
+Framer Motion, react-markdown) and polls `/state` every 5s. Build once: `npm install && npm run
+build` in `frontend/` (output `frontend/dist`, gitignored); dev with `npm run dev` (port 5173,
+proxies `/state` → 8787). Optional `--narrate`: a background thread has `claude` (auto mode,
+read-only) periodically rewrite `agent/SUMMARY.md` (the LLM "narrator" panel); its failure never
+stops serving.
 
 ### Crypto settings (`app/config/settings.py`)
 `coindcx_api_key`, `coindcx_api_secret`, `crypto_dry_run` (True), `crypto_max_order_value`
