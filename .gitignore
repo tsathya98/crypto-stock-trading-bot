@@ -1,0 +1,33 @@
+# Secrets - never commit
+.env
+
+# Data artifacts — anchored to the repo root ONLY. An unanchored "data/" also
+# ignores the app/data/ source package and tests/data/ (this bit us once).
+/data/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend (Node/Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Cloned reference repos
+reference/

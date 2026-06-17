@@ -1,0 +1,85 @@
+"""Application settings loaded from environment / .env file.
+
+All tunable knobs (capital, risk limits, broker credentials, paths) live here
+so the engine, scripts, API, and dashboard share one source of truth.
+"""
+
+from datetime import time
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """Central configuration for the trading bot.
+
+    Values can be overridden via environment variables or a `.env` file at the
+    project root (e.g. `CAPITAL=200000`, `ANGEL_API_KEY=...`).
+    """
+
+    model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
+
+    # Capital & risk
+    capital: float = 100_000.0  # virtual capital in INR for paper/backtest
+    risk_per_trade_pct: float = 1.0  # max % of capital risked per trade (hard stop)
+    max_daily_loss_pct: float = 3.0  # kill switch: halt trading for the day
+    max_open_positions: int = 5
+    max_positions_per_sector: int = 2  # correlation filter
+    slippage_pct: float = 0.03  # assumed slippage per fill side
+    square_off: time = time(15, 20)  # mandatory intraday square-off (IST)
+    market_open: time = time(9, 15)
+    market_close: time = time(15, 30)
+
+    # Data
+    data_dir: Path = PROJECT_ROOT / "data"
+    candle_interval: str = "5m"
+    history_days: int = 55  # yfinance 5m limit is ~60 days
+    # Live price source for the dashboard/recos: "yfinance" (real public quotes,
+    # no broker login, ~15s fresh during market hours) or "investright" (broker
+    # LTP, needs a daily token + whitelisted IP).
+    price_source: str = "yfinance"
+    yf_poll_seconds: float = 20.0  # be polite to Yahoo's free endpoint
+
+    # HDFC Securities InvestRight Open API (free) - the broker: auth, live
+    # prices, and orders. Historical backfill comes from yfinance (public data;
+    # InvestRight's API exposes no historical candles).
+    investright_api_key: str = ""
+    investright_api_secret: str = ""
+    investright_redirect_url: str = "https://example.com/callback"
+
+    # OpenAI agent (optional) - leave empty to disable the AI signal filter
+    openai_api_key: str = ""
+    openai_model: str = "gpt-5.5"
+    agent_enabled: bool = True
+    agent_timeout_seconds: float = 5.0
+    agent_max_retries: int = 2
+    agent_circuit_breaker_threshold: int = 5
+
+    # Symbol research cache / pre-warmer. The keyless headlines for the
+    # universe + open positions refresh in the background during market hours
+    # so the Trade page is instant. The OpenAI deep brief stays click-only
+    # unless research_prewarm_deep is opted into (it is billed per call).
+    research_cache_minutes: float = 30.0
+    research_prewarm: bool = True
+    research_prewarm_deep: bool = False
+
+    # Telegram reports (free) - leave empty to disable
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
+    # Live (real-money) order placement via InvestRight. OFF by default: real
+    # orders are impossible unless explicitly enabled here. Even when enabled,
+    # dry-run is ON by default — every guardrail and the security-id/token
+    # resolution run, but the final POST is short-circuited until you turn it
+    # off. Review SEBI algo-trading rules before going live with real capital.
+    live_trading_enabled: bool = False
+    live_trading_dry_run: bool = True
+
+    # API server
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+
+
+settings = Settings()

@@ -1,0 +1,49 @@
+[project]
+name = "trading-bot"
+version = "0.1.0"
+description = "Intraday trading bot for NSE/BSE - backtest + paper trading (free APIs only)"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=18.0",
+    "numpy>=2.1",
+    "yfinance>=0.2.50",
+    "httpx>=0.28",
+    "openai>=2.0",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+    "websockets>=14.0",
+    "streamlit>=1.40",
+    "plotly>=6.0",
+    "truststore>=0.10",
+]
+
+[project.optional-dependencies]
+# Legacy alias so `uv pip install -e .[dev]` / `pip install -e .[dev]` still work.
+# `uv sync` uses the [dependency-groups] table below (PEP 735) and installs dev
+# automatically — prefer that.
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
