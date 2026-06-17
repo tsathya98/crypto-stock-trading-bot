@@ -97,6 +97,67 @@ Orders + Funds Balance + Account Details** (there is no withdrawal permission �
 Leave **Bind IP** off (dynamic home IP). Copy the **secret immediately** — it's shown
 once. Paste both into `.env`.
 
+## Run it 24/7 (operations)
+
+**Pick ONE brain** — both share the same paper book, so never run two at once:
+
+```bash
+uv run python scripts/run_crypto_agent.py    # Brain A — deterministic (pure code, ~₹0, recommended for the paper-proving phase)
+uv run python scripts/run_claude_agent.py    # Brain B — Claude Opus + WebSearch (needs you logged into Claude Code)
+```
+
+Plus the dashboard in its own terminal:
+
+```bash
+uv run python scripts/run_dashboard.py       # → http://127.0.0.1:8787
+```
+
+### Monitor it
+- **Dashboard** → http://127.0.0.1:8787 — the equity curve, open positions, per-coin signal strip, order log, and the **agent-liveness chip** (green = alive, amber = stale/stopped).
+- **Logs** (when started via the `.cmd` launchers / auto-start; manual `uv run` prints to its own terminal):
+  ```powershell
+  Get-Content data\crypto\loop.log -Tail 30 -Wait     # follow the loop (Ctrl-C to stop watching)
+  Get-Content data\crypto\dash.log  -Tail 30 -Wait     # follow the dashboard
+  ```
+- **State files** (the source of truth): `data/crypto/{positions,equity,marks,signals,orders}.json`.
+
+### Auto-start so it survives reboots / closing Claude Code
+Two launcher scripts do the work: `scripts/start_agent.cmd` and `scripts/start_dashboard.cmd`
+(they use the venv Python and append to `data/crypto/*.log`).
+
+**Option 1 — Startup folder (no admin).** Put shortcuts to those two `.cmd` files in
+`shell:startup` (Win+R → `shell:startup`). They auto-launch (minimized) at every logon.
+
+**Option 2 — Task Scheduler (needs admin; adds auto-restart-on-crash + no 3-day limit).**
+Open **PowerShell as Administrator** and run:
+
+```powershell
+$root = "C:\Users\you\Documents\Projects\crypto-stock-trading-bot"
+# stop any running copies + remove the Startup shortcuts so nothing double-runs
+Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*run_crypto_agent*' -or $_.CommandLine -like '*run_dashboard*' } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\CryptoAgentLoop.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\CryptoDashboard.lnk" -ErrorAction SilentlyContinue
+$trigger = New-ScheduledTaskTrigger -AtLogOn
+foreach ($t in @(
+  @{ Name="CryptoAgentLoop"; Cmd="$root\scripts\start_agent.cmd";     Desc="Crypto paper-trading loop (dry-run)" },
+  @{ Name="CryptoDashboard"; Cmd="$root\scripts\start_dashboard.cmd"; Desc="Crypto dashboard http://127.0.0.1:8787" })) {
+  $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  $s.ExecutionTimeLimit = "PT0S"; $s.RestartCount = 3; $s.RestartInterval = "PT1M"
+  Register-ScheduledTask -TaskName $t.Name -Action (New-ScheduledTaskAction -Execute $t.Cmd) -Trigger $trigger -Settings $s -Force -Description $t.Desc
+}
+Start-ScheduledTask -TaskName CryptoAgentLoop, CryptoDashboard      # start now (no logoff needed)
+Get-ScheduledTask -TaskName CryptoAgentLoop, CryptoDashboard | Select TaskName, State
+```
+
+Check status / stop later (normal PowerShell, no admin):
+```powershell
+Get-ScheduledTask -TaskName CryptoAgentLoop, CryptoDashboard | Select TaskName, State
+Stop-ScheduledTask  -TaskName CryptoAgentLoop, CryptoDashboard          # stop the running instances
+Disable-ScheduledTask -TaskName CryptoAgentLoop, CryptoDashboard        # stop auto-starting at logon
+```
+
+> Pick **one** auto-start method, not both, or two loops will fight over one paper book.
+> Stays in `CRYPTO_DRY_RUN=true` regardless — going live is a separate, deliberate flip.
+
 ## The MCP tools (what Claude can call)
 
 | Tool | Auth | What it does |
