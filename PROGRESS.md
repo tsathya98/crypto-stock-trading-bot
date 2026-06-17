@@ -58,6 +58,11 @@ before a single rupee goes live.
   The "$3,800/week" article's eyes+brain+hands pattern, adapted to CoinDCX and paper-safe.
 - ✅ **Crypto-only repo** — removed the entire inherited NSE stock engine (broker, reco, news,
   data, API, React dashboard, ~40 files); kept only `ema`/`rsi` (inlined). Deps trimmed to 5.
+- ✅ **Auto-mode brain** — the Claude loop runs under `--permission-mode auto` (classifier vets
+  every action; pre-allow only dry-run-guarded tools), not `--dangerously-skip-permissions`.
+- ✅ **Dashboard** (`scripts/run_dashboard.py`, `dashboard/index.html`) — zero-dep read-only
+  viewer of the state files (equity curve, positions, trades, journal) + optional `--narrate`
+  LLM summary panel. Decoupled from the trader; never serves `.env`.
 - ✅ **47 tests pass** (lean crypto-only suite). book/signal 100%, trader 96%, loop 96%.
 
 ---
@@ -118,9 +123,10 @@ before a single rupee goes live.
 - [~] **10. Cost & runaway rails.** Largely **N/A** for the deterministic loop (no per-tick LLM
       spend). Done: resilient tick (won't die on one error), kill switch, value cap. Not done:
       external watchdog / max-runtime gate. Revisit only if a Claude-driven loop is ever added.
-- [ ] **11. No-backend frontend.** Static dashboard reads `positions.json` / `equity.json`
-      / `orders.json`. Surface cost via a `claude-dashboard`-style file reader (display
-      only; the hard cap is `--max-cost`).
+- [x] **11. No-backend frontend.** ✅ `scripts/run_dashboard.py` + `dashboard/index.html` —
+      stdlib server (zero deps) reads `marks/equity/positions/orders.json` + the journal and
+      renders equity curve / positions / trades / reasoning. `--narrate` adds an LLM summary
+      panel (the "facts deterministic, narrator on top" design). Whitelisted files only (no `.env`).
 
 ---
 

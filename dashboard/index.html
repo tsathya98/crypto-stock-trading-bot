@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Crypto Agent — Live</title>
+<style>
+  :root {
+    --bg:#0b0e14; --panel:#141925; --line:#222a3a; --txt:#e6edf3; --mut:#8b98ad;
+    --up:#3fb950; --down:#f85149; --accent:#58a6ff; --warn:#d29922;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+    font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  header { display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  .badge { padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; }
+  .badge.dry { background:#1f6feb33; color:var(--accent); }
+  .badge.live { background:#f8514933; color:var(--down); }
+  .badge.halt { background:#d2992233; color:var(--warn); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+    gap:12px; padding:16px 20px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .stat .k { color:var(--mut); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  .stat .v { font-size:20px; font-weight:600; margin-top:4px; }
+  .cols { display:grid; grid-template-columns:1.4fr 1fr; gap:16px; padding:0 20px 24px; }
+  @media (max-width:880px){ .cols{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+  .card h2 { font-size:13px; margin:0 0 10px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:right; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child,td:first-child { text-align:left; }
+  th { color:var(--mut); font-weight:500; }
+  .up { color:var(--up); } .down { color:var(--down); } .mut { color:var(--mut); }
+  pre { white-space:pre-wrap; word-break:break-word; margin:0; font-size:12.5px; color:#cdd7e3;
+    max-height:420px; overflow:auto; }
+  canvas { width:100%; height:200px; display:block; }
+  .narrator { border-left:3px solid var(--accent); padding-left:12px; }
+  .empty { color:var(--mut); font-style:italic; }
+  #age { color:var(--mut); font-size:12px; margin-left:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Crypto Agent</h1>
+  <span id="mode" class="badge dry">—</span>
+  <span id="halt" class="badge halt" style="display:none">HALTED</span>
+  <span class="mut" id="watch"></span>
+  <span id="age">connecting…</span>
+</header>
+
+<div class="grid" id="stats"></div>
+
+<div class="cols">
+  <div>
+    <div class="card"><h2>Equity curve</h2><canvas id="eq" width="800" height="200"></canvas></div>
+    <div class="card"><h2>Open positions</h2><div id="open"></div></div>
+    <div class="card"><h2>Recent trades</h2><div id="trades"></div></div>
+  </div>
+  <div>
+    <div class="card"><h2>Narrator (plain English)</h2><div id="summary" class="narrator empty">—</div></div>
+    <div class="card"><h2>Agent journal</h2><pre id="journal" class="empty">—</pre></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inr = n => (n==null||isNaN(n)) ? "—" : "₹" + Number(n).toLocaleString("en-IN",{maximumFractionDigits:2});
+const signed = n => (n>=0?"+":"") + Number(n||0).toFixed(2);
+const cls = n => n>0 ? "up" : n<0 ? "down" : "mut";
+
+function drawEquity(series){
+  const c = $("eq"), ctx = c.getContext("2d");
+  const w = c.width = c.clientWidth, h = c.height;
+  ctx.clearRect(0,0,w,h);
+  if(!series || series.length < 2){ ctx.fillStyle="#8b98ad"; ctx.fillText("no equity history yet",12,24); return; }
+  const ys = series.map(p=>p.equity);
+  let lo = Math.min(...ys), hi = Math.max(...ys); if(lo===hi){ lo-=1; hi+=1; }
+  const pad = 8, x = i => pad + i*(w-2*pad)/(series.length-1), y = v => h-pad - (v-lo)*(h-2*pad)/(hi-lo);
+  const last = ys[ys.length-1], first = ys[0];
+  ctx.strokeStyle = last>=first ? "#3fb950" : "#f85149"; ctx.lineWidth = 1.5; ctx.beginPath();
+  series.forEach((p,i)=>{ i?ctx.lineTo(x(i),y(p.equity)):ctx.moveTo(x(i),y(p.equity)); }); ctx.stroke();
+  ctx.fillStyle = "#8b98ad"; ctx.font = "11px monospace";
+  ctx.fillText(inr(hi), 4, 12); ctx.fillText(inr(lo), 4, h-2);
+}
+
+function posRows(open){
+  if(!open || !open.length) return '<div class="empty">flat — no open positions</div>';
+  let r = '<table><tr><th>Market</th><th>Qty</th><th>Avg entry</th><th>Last</th><th>Value</th><th>uPnL</th></tr>';
+  for(const p of open) r += `<tr><td>${p.market}</td><td>${(+p.qty).toPrecision(4)}</td>
+    <td>${inr(p.avg_entry)}</td><td>${inr(p.last_price)}</td><td>${inr(p.value)}</td>
+    <td class="${cls(p.unrealised_pnl)}">${signed(p.unrealised_pnl)}</td></tr>`;
+  return r + '</table>';
+}
+function tradeRows(closed){
+  if(!closed || !closed.length) return '<div class="empty">no closed trades yet</div>';
+  let r = '<table><tr><th>Market</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Net PnL</th></tr>';
+  for(const t of closed.slice(0,12)) r += `<tr><td>${t.market}</td><td>${(+t.qty).toPrecision(4)}</td>
+    <td>${inr(t.avg_entry)}</td><td>${inr(t.exit_price)}</td>
+    <td class="${cls(t.net_pnl)}">${signed(t.net_pnl)}</td></tr>`;
+  return r + '</table>';
+}
+
+async function tick(){
+  let s; try { s = await (await fetch("/state",{cache:"no-store"})).json(); }
+  catch(e){ $("age").textContent = "agent/dashboard offline"; return; }
+  const b = s.book || {}, eq = s.equity || [];
+  const equityNow = eq.length ? eq[eq.length-1].equity : (b.starting_cash ?? 0);
+  const start = b.starting_cash ?? 0;
+  const ret = start ? (equityNow/start - 1)*100 : 0;
+  const unreal = eq.length ? eq[eq.length-1].unrealised_pnl : 0;
+
+  $("mode").textContent = s.dry_run ? "DRY-RUN (paper)" : "LIVE";
+  $("mode").className = "badge " + (s.dry_run ? "dry" : "live");
+  $("halt").style.display = (s.agent_state && s.agent_state.halted) ? "" : "none";
+  $("watch").textContent = s.watchlist || "";
+  $("age").textContent = "updated " + new Date().toLocaleTimeString();
+
+  $("stats").innerHTML = [
+    ["Equity", inr(equityNow)], ["Return", signed(ret)+"%"],
+    ["Realised PnL", signed(b.realised_pnl)], ["Unrealised", signed(unreal)],
+    ["Cash", inr(b.cash)], ["Open", (b.open?Object.keys(b.open).length:0)],
+  ].map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+
+  drawEquity(eq);
+  $("open").innerHTML = posRows(s.open_marked);
+  $("trades").innerHTML = tradeRows(b.closed ? [...b.closed].reverse() : []);
+  $("summary").className = "narrator" + (s.summary?"":" empty");
+  $("summary").textContent = s.summary || "no narrator summary yet (run with --narrate)";
+  $("journal").className = s.journal ? "" : "empty";
+  $("journal").textContent = s.journal || "no journal yet";
+}
+tick(); setInterval(tick, 5000);
+</script>
+</body>
+</html>

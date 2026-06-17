@@ -28,6 +28,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(crypto_loop, "STATE_PATH", tmp_path / "agent.json")
     monkeypatch.setattr(crypto_book, "POSITIONS_PATH", tmp_path / "positions.json")
     monkeypatch.setattr(crypto_book, "EQUITY_PATH", tmp_path / "equity.json")
+    monkeypatch.setattr(crypto_book, "MARKS_PATH", tmp_path / "marks.json")
     monkeypatch.setattr(crypto_trader, "ORDER_LOG", tmp_path / "orders.json")
     monkeypatch.setattr(crypto_trader, "_markets", {})
     for mod in (crypto_loop.settings, crypto_book.settings, crypto_trader.settings):

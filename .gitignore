@@ -4,8 +4,9 @@
 # Data artifacts — anchored to the repo root ONLY.
 /data/
 
-# Agent runtime memory/logs (the brain's journal + raw run output)
+# Agent runtime memory/logs (the brain's journal, narrator summary, raw run output)
 /agent/JOURNAL.md
+/agent/SUMMARY.md
 /agent/runs.log
 
 # Python

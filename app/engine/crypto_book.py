@@ -27,6 +27,7 @@ from app.engine.coindcx import CoinDCXError
 
 POSITIONS_PATH = settings.data_dir / "crypto" / "positions.json"
 EQUITY_PATH = settings.data_dir / "crypto" / "equity.json"
+MARKS_PATH = settings.data_dir / "crypto" / "marks.json"  # last marked view, for the dashboard
 _EQUITY_CAP = 5000  # keep the equity curve bounded
 _DUST = 1e-9  # quantities below this count as fully closed
 
@@ -192,11 +193,12 @@ def mark(prices: dict[str, float]) -> dict:
         "realised_pnl": round(book["realised_pnl"], 2),
         "equity": round(equity, 2),
     }
+    EQUITY_PATH.parent.mkdir(parents=True, exist_ok=True)
     curve = json.loads(EQUITY_PATH.read_text()) if EQUITY_PATH.exists() else []
     curve.append(snap)
-    EQUITY_PATH.parent.mkdir(parents=True, exist_ok=True)
     EQUITY_PATH.write_text(json.dumps(curve[-_EQUITY_CAP:], indent=2))
-    return {
+    view = {
+        "ts": snap["ts"],
         "cash": round(book["cash"], 2),
         "starting_cash": book["starting_cash"],
         "equity": round(equity, 2),
@@ -207,6 +209,8 @@ def mark(prices: dict[str, float]) -> dict:
         "closed": list(reversed(book["closed"])),
         "scoreboard": _scoreboard(book["closed"]),
     }
+    MARKS_PATH.write_text(json.dumps(view, indent=2))  # last marked snapshot for the dashboard
+    return view
 
 
 def _scoreboard(closed: list[dict]) -> dict:

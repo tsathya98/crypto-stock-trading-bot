@@ -46,6 +46,8 @@ uv run python mcp_server.py                 # run the CoinDCX MCP server (agent 
 uv run python scripts/run_crypto_agent.py   # deterministic loop (pure EMA/RSI, ~₹0 cost)
 uv run python scripts/run_claude_agent.py   # Claude-Code brain (Opus 4.8 + WebSearch over the MCP)
 
+uv run python scripts/run_dashboard.py      # local dashboard → http://127.0.0.1:8787 (--narrate for LLM summary)
+
 # Tests
 uv run pytest                                            # full suite (crypto-only)
 uv run pytest tests/engine/test_crypto_loop.py           # one module
@@ -140,8 +142,16 @@ realise PnL net of `crypto_fee_pct` both legs, close/shrink the position); `mark
 values the book, computes equity, and appends an equity snapshot. **`positions.json`** (the
 book) + **`equity.json`** (time series) under `data/crypto/` are the source of truth the
 no-backend frontend will read. Keyed by market symbol, stamped in millisecond UTC epoch.
-The `get_positions` tool marks the open markets to live tickers. Pure given `prices` —
-unit-tested without the network.
+The `get_positions` tool marks the open markets to live tickers. `mark()` also writes the
+marked view to `marks.json` for the dashboard. Pure given `prices` — unit-tested without the network.
+
+### Dashboard (`scripts/run_dashboard.py`, `dashboard/index.html`)
+Read-only, deterministic viewer decoupled from the trader. A stdlib `http.server` (zero deps)
+serves one HTML page + a `/state` endpoint reading the whitelisted state files
+(`marks/equity/positions/orders.json` + `agent/JOURNAL.md` + `agent/SUMMARY.md`); the page polls
+every 5s and draws equity/positions/trades/journal. **Never serves `.env`** — whitelisted files
+only. Optional `--narrate`: a background thread has `claude` (auto mode, read-only) periodically
+rewrite `agent/SUMMARY.md` (the LLM "narrator" panel); its failure never stops serving.
 
 ### Crypto settings (`app/config/settings.py`)
 `coindcx_api_key`, `coindcx_api_secret`, `crypto_dry_run` (True), `crypto_max_order_value`

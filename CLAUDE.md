@@ -45,6 +45,8 @@ uv run python mcp_server.py                 # run the CoinDCX MCP server (Claude
 uv run python scripts/run_crypto_agent.py   # deterministic loop (pure EMA/RSI, ~₹0 cost)
 uv run python scripts/run_claude_agent.py   # Claude-Code brain (Opus 4.8 + WebSearch over the MCP)
 
+uv run python scripts/run_dashboard.py      # local dashboard → http://127.0.0.1:8787 (add --narrate for the LLM summary)
+
 # Tests
 uv run pytest                                            # full suite (crypto-only)
 uv run pytest tests/engine/test_crypto_loop.py           # one module
@@ -159,12 +161,13 @@ A **long-only spot** paper book
 weighted-average entry, and a realised-PnL ledger. Every `place_order` fill (dry-run or
 live) calls `record_fill()`, which spends/frees cash, recomputes the average entry,
 realises PnL net of `crypto_fee_pct` on both legs, and closes (or shrinks) the position.
-`mark(prices)` values open positions, computes equity, and appends an equity snapshot.
-Two JSON files under `data/crypto/` are the source of truth the no-backend frontend will
-read: **`positions.json`** (the book) and **`equity.json`** (the time series). Keyed by
+`mark(prices)` values open positions, computes equity, appends an equity snapshot, and
+writes the marked view to `marks.json`. Three JSON files under `data/crypto/` are the
+source of truth the dashboard reads: **`positions.json`** (the book), **`equity.json`** (the
+time series), and **`marks.json`** (the last marked view — per-position live PnL). Keyed by
 market symbol (`BTCINR`), stamped in **millisecond UTC epoch** (crypto is 24/7 — not the
 stock book's IST session clock). The `get_positions` MCP tool fetches tickers for the open
-markets and returns the marked view. Pure except for those two files — pass `prices` in,
+markets and returns the marked view. Pure except for those files — pass `prices` in,
 so it's unit-tested without the network.
 
 ### Crypto data & async
@@ -173,4 +176,15 @@ does its work, and closes it (no background poller, no candle store; CoinDCX is 
 source). The paper book (above) is the one piece of crypto *state*. Everything is `async`;
 `pytest-asyncio` with `asyncio_mode = "auto"` means test functions just need `async def`.
 Crypto persistence is `data/crypto/orders.json` (audit log) + `positions.json` /
-`equity.json` (paper book); `data/` is root-anchored in `.gitignore` (`/data/`).
+`equity.json` / `marks.json` (paper book); `data/` is root-anchored in `.gitignore` (`/data/`).
+
+### Dashboard (`scripts/run_dashboard.py`, `dashboard/index.html`)
+A **read-only, deterministic** viewer — the "facts" layer, decoupled from the trader so
+neither can crash the other. A stdlib `http.server` (zero deps) serves the single HTML page
++ a `/state` endpoint that reads the whitelisted state files (`marks/equity/positions/orders.json`
++ `agent/JOURNAL.md` + `agent/SUMMARY.md`) and returns them as JSON; the page polls it every
+5s and draws the equity curve (hand-rolled canvas), positions, trades, and journal. **Never
+serves the repo/`.env`** — only the whitelisted files (a plain static server from root would
+leak secrets). Optional **`--narrate`**: a background thread has `claude` (auto mode,
+read-only) periodically rewrite `agent/SUMMARY.md` — the LLM "narrator" panel on top of the
+deterministic numbers. Narrator failure is caught and never stops serving.

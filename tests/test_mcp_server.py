@@ -26,6 +26,7 @@ def _wire(monkeypatch, tmp_path):
     monkeypatch.setattr(crypto_trader.settings, "crypto_dry_run", True)
     monkeypatch.setattr(crypto_book, "POSITIONS_PATH", tmp_path / "positions.json")
     monkeypatch.setattr(crypto_book, "EQUITY_PATH", tmp_path / "equity.json")
+    monkeypatch.setattr(crypto_book, "MARKS_PATH", tmp_path / "marks.json")
     monkeypatch.setattr(crypto_book.settings, "crypto_paper_cash", 1000.0)
     monkeypatch.setattr(crypto_book.settings, "crypto_fee_pct", 0.0)
 

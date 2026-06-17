@@ -74,6 +74,14 @@ uv run python scripts/run_crypto_agent.py    # deterministic loop (5-min ticks)
 uv run python scripts/run_claude_agent.py    # Claude-Code brain; watch: tail -f agent/JOURNAL.md
 ```
 
+**Watch it like Grafana** — a zero-dependency local dashboard reads the agent's state
+files (equity curve, open positions, trades) and its reasoning journal, no LLM in the loop:
+
+```bash
+uv run python scripts/run_dashboard.py            # → http://127.0.0.1:8787
+uv run python scripts/run_dashboard.py --narrate  # + an LLM-written plain-English summary panel
+```
+
 ### Get a CoinDCX API key
 
 coindcx.com → **API Dashboard** → create a key. Permissions: **Place Limit/Market
@@ -137,6 +145,7 @@ rehearsal.
 | Paper book | `app/engine/crypto_book.py` | Positions, realised/unrealised PnL, equity curve |
 | Deterministic brain | `app/engine/crypto_loop.py`, `scripts/run_crypto_agent.py` | Trailing stop + kill switch + entries |
 | Claude-Code brain | `agent/PLAYBOOK.md`, `scripts/run_claude_agent.py` | Opus loop over the MCP + WebSearch |
+| Dashboard | `dashboard/index.html`, `scripts/run_dashboard.py` | Read-only file viewer (facts) + optional LLM narrator |
 | Settings | `app/config/settings.py` | `coindcx_*`, `crypto_*` knobs |
 | API reference | `.claude/skills/coindcx-api/SKILL.md` | Auth, endpoints, signing, gotchas |
 | State (gitignored) | `data/crypto/*.json`, `agent/JOURNAL.md` | Audit log, paper book, equity, agent journal |

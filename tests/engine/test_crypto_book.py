@@ -11,6 +11,7 @@ def _isolate_book(monkeypatch, tmp_path):
     """Point the book/equity files at a temp dir and fix cash/fee for math."""
     monkeypatch.setattr(crypto_book, "POSITIONS_PATH", tmp_path / "positions.json")
     monkeypatch.setattr(crypto_book, "EQUITY_PATH", tmp_path / "equity.json")
+    monkeypatch.setattr(crypto_book, "MARKS_PATH", tmp_path / "marks.json")
     monkeypatch.setattr(crypto_book.settings, "crypto_paper_cash", 1000.0)
     monkeypatch.setattr(crypto_book.settings, "crypto_fee_pct", 0.0)
 
