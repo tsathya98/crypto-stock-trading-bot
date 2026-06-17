@@ -1,219 +1,189 @@
-# Crypto + Stock Trading Bot — 24/7 Crypto Agent (CoinDCX, MCP) + NSE Stock Engine
+# Crypto Trading Agent — CoinDCX × Claude (MCP) + an inherited NSE stock engine
 
-This repo has **two surfaces**:
+A **24/7 crypto trading agent** you run on your own machine. A local
+[MCP](https://modelcontextprotocol.io) server gives Claude **eyes + hands** on
+[CoinDCX](https://coindcx.com): it reads the live market, computes a deterministic
+EMA/RSI signal, and places **guarded** spot orders. Your keys stay in `.env` and
+never leave your computer; Anthropic gets the LLM call, CoinDCX gets the order,
+nothing else gets anything.
 
-1. **Crypto MCP agent (primary, 24/7)** — a local [MCP](https://modelcontextprotocol.io)
-   server (`mcp_server.py`) that gives Claude **eyes + hands** on CoinDCX: read
-   markets, get a fused EMA/RSI signal, and place guarded spot orders. Crypto
-   needs **no static IP** (the SEBI rule applies to stocks only) and trades
-   24/7, so this is the path that actually runs unattended on your machine.
-2. **NSE stock engine (forked from `nse-trading-bot`)** — the original intraday
-   recommendation/paper/backtest stack, reused here for its proven indicators
-   and signal logic. See the sections below; everything still works.
+Crypto needs **no static IP** (the SEBI static-IP rule applies to stocks only) and
+trades round the clock — so this is the path that actually runs unattended.
 
-## Crypto MCP agent — quickstart
+This repo is a fork of an NSE intraday stock bot. That **stock engine still works**
+and is documented further down, but the crypto agent is the primary app and reuses
+the stock engine's proven indicators and paper-book patterns.
 
-```bash
-uv sync                                   # installs deps incl. the MCP SDK
-cp .env.example .env                      # add COINDCX_API_KEY / COINDCX_API_SECRET
-# keep CRYPTO_DRY_RUN=true for the first session (orders are simulated)
-uv run python mcp_server.py               # smoke-run the server (Ctrl-C to stop)
-```
-
-`.mcp.json` registers the server with Claude Code automatically. Then in Claude:
-*"analyze BTCINR, and if it's a BUY with confidence > 0.6, place a 300 INR
-order."* Claude calls `analyze` → `place_order` (dry-run simulates the fill).
-
-**Safety, by default:**
-- `CRYPTO_DRY_RUN=true` — orders are simulated, the live endpoint is never hit
-  until you flip it off after a clean rehearsal.
-- `CRYPTO_MAX_ORDER_VALUE` — hard per-order value cap (rejected above it).
-- Create the CoinDCX key **withdrawal-OFF**; the trading API has no withdrawal
-  endpoint, so a leaked key can trade but can never move funds off the exchange.
-- Every order attempt (dry or live) is appended to `data/crypto/orders.json`.
+> ⚠️ **Educational/research tool. Dry-run by default — orders are simulated until
+> you explicitly flip the switch.** A trading strategy you haven't validated will
+> lose money faster on autopilot, not slower. Prove the signal on paper first.
 
 ---
 
-## NSE stock engine (forked baseline)
+## How it works
 
-An intraday trading assistant for Indian (NSE) stocks. It pulls **free** Indian
-market news, fuses it with a technical read to produce **buy/sell
-recommendations with risk-sized quantities**, lets you **search any NSE ticker
-and paper-trade it with real live prices**, and tracks a paper portfolio with a
-scoreboard. The same strategy code also runs in backtest and paper-replay modes.
-Real-money order placement via HDFC InvestRight is wired but **off by default**
-and gated behind multiple safeguards.
+```
+                ┌─────────────── your machine ───────────────┐
+   you  ───►   Claude Code  ◄──MCP(stdio)──►  mcp_server.py   │
+ (plain                          │                            │
+  english)                       ▼                            │
+                         app/engine/coindcx.py                │
+                                 │  HTTPS (keys from .env)     │
+                └────────────────┼────────────────────────────┘
+                                 ▼
+                            CoinDCX API
+                  (market data · balances · orders)
+```
 
-> ⚠️ **Educational/research tool. Paper trading by default.** Backtest results do
-> not guarantee future performance. Live order placement is disabled out of the
-> box; review SEBI algo-trading rules before enabling it with real capital.
-
-## What it does
-
-- **Live prices, no broker login** — yfinance public quotes refresh NSE prices
-  every ~20s (~15s fresh during market hours). Falls back to the last stored
-  candle close (tagged DELAYED) when the market is closed.
-- **News → recommendations (two selectable modes)** — **Agent** mode fuses
-  keyless Indian news sentiment with a technical score (ORB/EMA/VWAP replay +
-  EMA trend + RSI + VWAP distance); **Quant** mode is pure formula on daily
-  history (volatility-adjusted 6m/12-1m momentum à la Nifty200 Momentum 30,
-  200-DMA trend, 52-week-high proximity, RSI) with news/AI fully off. Both
-  produce ranked BUY/SELL ideas with an ATR stop, R:R ≥ 1.5 target, and a
-  risk-sized quantity. Toggle on the Config page.
-- **Stock discovery** — the full searchable NSE list ranked by the proven quant
-  factors, with the full per-stock reasoning and yfinance analyst buy/hold/sell
-  counts; surfaced on the Dashboard (`GET /discover`), click-through to Trade.
-- **Search & trade any ticker** — type a ticker (or company name), see the live
-  quote and a **multi-timeframe chart** (5m / 15m / 1h / 1D, with an optional
-  SMA/EMA smoothing overlay), and place a **paper** buy/sell. Candles backfill
-  on demand for symbols outside the core universe.
-- **Instant research** — opening a ticker auto-loads its research from a cache
-  (a background pre-warmer keeps the universe + open positions fresh during
-  market hours), so there's no 1–2 min wait. Keyless Google-News headlines load
-  in ~1s; the billed OpenAI cited brief is one button away and cached after.
-- **Paper portfolio + scoreboard** — accepted ideas and manual trades open
-  simulated positions priced at the live market, marked-to-market, auto-exited
-  on stop/target/15:20 square-off, with win-rate / avg-R / P&L stats.
-- **Guarded live orders** (optional) — `InvestRightClient.place_order()` behind
-  a live broker that is disabled by default, dry-run by default, requires
-  per-order confirmation, enforces the investment hard limit, and audits every
-  attempt. A **Trading Mode** toggle (Config page) switches the whole site to
-  clean live-only: paper tickets and reco-accepts are rejected server-side.
-- **Real broker portfolio** — the Portfolio page shows your actual InvestRight
-  account: funds & margins, demat holdings, day positions, order book, and
-  trade book (needs the daily broker login).
-- **Real Indian cost model** — brokerage, STT, exchange, SEBI, stamp, GST, and
-  slippage on every round-trip, so strategies are judged net of costs.
-- **Risk as code** — 1% constant-rupee sizing, max 5 positions / 2 per sector,
-  no late entries, 3% daily-loss kill switch — all enforced in `risk.py`.
+Claude reasons over the market read **and** your account in a single conversation:
+it sees the EMA/RSI signal, your balances, and your open orders together, then acts
+within the guardrails you set. The signal itself is computed in code (deterministic,
+testable), not eyeballed off a chart — so you can trust and backtest it.
 
 ## Quick start
 
-Dependencies are managed with [**uv**](https://docs.astral.sh/uv/). Install it
-once (`brew install uv` or `curl -LsSf https://astral.sh/uv/install.sh | sh`),
-then:
+Dependencies use [**uv**](https://docs.astral.sh/uv/). Install it once, then:
 
 ```bash
-cd trading-bot
-uv sync                            # creates .venv + installs from uv.lock (incl. dev)
+cd crypto-stock-trading-bot
+uv sync                                  # creates .venv, installs deps incl. the MCP SDK
 
-# Backend (terminal 1)
-uv run uvicorn app.api.main:app --port 8000
+cp .env.example .env                     # then paste your CoinDCX key + secret
+# keep CRYPTO_DRY_RUN=true for the first session — orders are simulated
 
-# Frontend (terminal 2)
-cd frontend && npm install && npm run dev   # → http://localhost:5173
+uv run python mcp_server.py              # smoke-run the server (Ctrl-C to stop)
 ```
 
-`uv run <cmd>` auto-syncs the environment, so you never have to activate the
-venv manually. The React dashboard talks to the API via a dev proxy
-(`/api` → `:8000`), so just open http://localhost:5173. Live prices work
-immediately — no broker account or keys needed (yfinance is the default source).
+`.mcp.json` registers the server with Claude Code automatically. Open Claude Code in
+this folder and just talk to it:
 
-Optional backtest / paper-replay tooling:
+> *"Analyze BTCINR and ETHINR. If either is a BUY with confidence above 0.6,
+> dry-run a ₹300 order. Show me my balances first."*
 
-```bash
-uv run python scripts/bootstrap_data.py   # one-shot: backfill 5m + daily candles
-uv run python scripts/run_backtest.py     # backtest all strategies over stored data
-uv run python scripts/run_paper.py --speed 60   # replay the latest stored day at 60x
-```
+Claude calls `get_balance` → `analyze` → `place_order` (simulated in dry-run, logged
+to `data/crypto/orders.json`).
 
-## Dashboard pages
+### Get a CoinDCX API key
 
-Five tabs, one job each:
+coindcx.com → **API Dashboard** → create a key. Permissions: **Place Limit/Market
+Orders + Funds Balance + Account Details** (there is no withdrawal permission — good).
+Leave **Bind IP** off (dynamic home IP). Copy the **secret immediately** — it's shown
+once. Paste both into `.env`.
 
-| Page | What it shows |
-|---|---|
-| **Dashboard** | All insight: live LTP ticker, Trade Ideas (accept / modify-qty / reject, or hand-off to the Trade ticket in live mode), Discover — the NSE-wide factor ranking with full per-stock reasoning, paper scoreboard |
-| **Trade** | Pure execution: search any NSE ticker → live quote + multi-timeframe chart (5m/15m/1h/1D + SMA/EMA overlay) + auto-loaded research → paper/live order ticket (live: Intraday or Delivery) |
-| **Portfolio** | What you own: paper book (simulated) + your REAL InvestRight account — funds & margins, demat holdings, day positions, orders & executions |
-| **News** | Indian market news, sentiment, categories, billionaire watch |
-| **Config** | Investment hard limit, trading mode (paper/live), recommendation mode (agent/quant), risk parameters, instrument universe; links to saved Backtests |
+## The MCP tools (what Claude can call)
 
-## What's inside
+| Tool | Auth | What it does |
+|---|---|---|
+| `get_markets(quote)` | public | List active spot markets for a quote currency (INR/USDT) |
+| `get_ticker(market)` | public | Last price, bid/ask, 24h change for one market |
+| `analyze(market, interval)` | public | Fused EMA9/21 + RSI(14) signal: side, confidence, stop, target |
+| `get_balance()` | signed | Your non-zero balances |
+| `place_order(market, side, quantity, ...)` | signed | **Guarded** spot order (dry-run + value cap + audit log) |
+| `get_open_orders(market)` | signed | Your active (un-filled) orders |
+| `cancel_order(order_id)` | signed | Cancel one open order |
+| `trade_log()` | local | Every order attempt recorded (dry or live) |
+
+## The signal logic (`mcp_server._analyze`)
+
+Per market, on the chosen interval, from raw CoinDCX candles:
+
+- **Trend** — EMA9 vs EMA21 (reuses `app/strategies/base.ema`).
+- **Momentum** — RSI(14) (reuses `app/strategies/base.rsi`).
+- **Decision** — `BUY` when trend is up **and** RSI ≥ 55; `SELL` when trend is down
+  **and** RSI ≤ 45; otherwise **`FLAT`** (trend and momentum disagree → no trade).
+- **Confidence** — scales with how strongly trend and momentum agree.
+- **Stop / target** — sized from recent candle-range volatility, target at ~1.5× the
+  stop distance (R:R ≈ 1.5).
+
+It's deliberately conservative: when the read is mixed it returns `FLAT` rather than
+forcing a coin-flip entry. Because it's pure code, the same candles always produce the
+same signal — so it's unit-tested and can be backtested.
+
+## Safety model (defense in depth)
+
+1. **Dry-run by default** (`CRYPTO_DRY_RUN=true`) — `place_order` simulates the fill and
+   **never calls the live endpoint**. Flip to `false` only after a clean rehearsal.
+2. **Per-order value cap** (`CRYPTO_MAX_ORDER_VALUE`, quote ccy) — orders above it are
+   rejected before any live call.
+3. **Withdrawals impossible** — the CoinDCX trading API has no withdrawal endpoint, so a
+   leaked key can trade but can never move funds off the exchange. (Create the key
+   withdrawal-off anyway.)
+4. **Full audit log** — every attempt (dry or live) is appended to
+   `data/crypto/orders.json` with the reasoning/price.
+
+**Going live** (after the signal proves itself on paper): set `CRYPTO_DRY_RUN=false`,
+then place **one tiny real order** (e.g. ₹50, well under the cap) as a deliberate live
+smoke test before letting Claude loop. CoinDCX has no testnet, so this is your real-API
+rehearsal.
+
+## What's inside (crypto)
 
 | Piece | Where | Notes |
 |---|---|---|
-| Live prices | `app/data/live.py`, `yf_live.py` | yfinance (default) or InvestRight LTP; read-only |
-| News & research | `app/news/` | RSS + Google News + GDELT (keyless); OpenAI web-search optional; per-symbol research is TTL-cached + pre-warmed |
-| Recommendations | `app/reco/engine.py` | Technical + news fusion (agent) or pure quant formula, risk-sized, hard-limit capped |
-| Quant scoring | `app/reco/quant.py` | Vol-adjusted momentum + 200-DMA + 52w-high + RSI on daily history |
-| Stock discovery | `app/reco/discovery.py` | NSE-wide quant rank + yfinance analyst ratings |
-| Paper portfolio | `app/reco/portfolio.py` | Accepted recos + manual trades, marked-to-market, scoreboard |
-| Ticker search | `app/data/symbols.py` | NSE ticker/name autocomplete; any yfinance ticker tradable |
-| Strategies | `app/strategies/intraday.py` | ORB, EMA 9/21 crossover, VWAP mean-reversion |
-| Risk (code) | `app/engine/risk.py` | Constant-risk sizing, sector cap, kill switch, square-off |
-| Engine | `app/engine/core.py` | One `on_candle()` loop shared by backtest + paper |
-| Costs | `app/engine/broker.py` | Indian intraday charge stack + slippage |
-| Live broker | `app/engine/live_broker.py` | Guarded, audited real-money orders (off by default) |
-| Broker client | `app/engine/investright.py` | InvestRight auth, LTP, security master, orders, holdings/positions/funds/order book |
-| API | `app/api/main.py` | REST + WebSocket; see endpoint list in CLAUDE.md |
-| Frontend | `frontend/` | React 18 + Vite + TS + Tailwind + TanStack Query |
-| Packaging | `pyproject.toml`, `uv.lock` | uv-managed (`uv sync` / `uv run`); Python pinned by `.python-version` |
-
-## InvestRight broker integration (optional)
-
-yfinance covers live prices for free. InvestRight adds broker quotes, your real
-account (Broker page), and real orders. One-time: register an API app at
-developer.hdfcsec.com (key/secret/redirect URL) and **whitelist your static IP**.
-Sessions expire daily:
-
-```bash
-uv run python scripts/ir_login.py        # daily: password + OTP → caches a token
-uv run python scripts/collect_live.py    # optional: build 5m candles from LTP polling
-```
-
-Set `PRICE_SOURCE=investright` in `.env` to use broker quotes instead of yfinance.
-With a valid token the **Portfolio** page shows holdings/funds/positions/orders live.
-
-## Live (real-money) orders — disabled by default
-
-Order placement is code-complete but **never enabled out of the box**:
-
-1. `LIVE_TRADING_ENABLED=false` — no live order is possible until you set this true.
-2. `LIVE_TRADING_DRY_RUN=true` — even when enabled, orders are rehearsed (all
-   guardrails + security-id/token resolution run) but not sent until you set this false.
-3. Every order requires explicit per-request confirmation, fits the investment
-   hard limit, respects market hours and the 15:00 entry cutoff, and is logged to
-   `data/live_orders.json`.
-
-Go-live checklist: register the API app + IP whitelist → `ir_login.py` →
-Portfolio page shows your account (pre-flight check) → Config → Trading Mode →
-**Live** (this also strips all paper trading from the site) → dry-run an order →
-flip `LIVE_TRADING_DRY_RUN=false`. Orders are sent as **marketable LIMIT**
-(InvestRight rejects API market orders) for **Intraday** (broker auto square-off)
-or **Delivery** (lands in your demat), and are **entry-only** — exits are the
-broker's square-off or a manual opposite-side order.
-**Review SEBI algo-trading regulations before going live with real capital.**
+| CoinDCX client | `app/engine/coindcx.py` | HMAC-SHA256 signed private calls + public market data |
+| MCP server | `mcp_server.py` | The tools above; FastMCP over stdio |
+| Signal | `mcp_server._analyze` + `app/strategies/base.py` | EMA/RSI fusion, reuses the stock bot's indicators |
+| Settings | `app/config/settings.py` | `coindcx_*`, `crypto_dry_run`, `crypto_max_order_value`, `crypto_quote` |
+| MCP registration | `.mcp.json` | Auto-connects the server to Claude Code |
+| API reference | `.claude/skills/coindcx-api/SKILL.md` | Auth, endpoints, signing, gotchas |
+| Audit log | `data/crypto/orders.json` | Every order attempt |
+| Tests | `tests/engine/test_coindcx.py`, `tests/test_mcp_server.py` | Signing, parsing, analyzer, order guards |
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Everything has a sensible default; useful keys:
+Copy `.env.example` to `.env`:
 
 | Key | Purpose | Default |
 |---|---|---|
-| `PRICE_SOURCE` | `yfinance` or `investright` | `yfinance` |
-| `CAPITAL`, `RISK_PER_TRADE_PCT`, `MAX_DAILY_LOSS_PCT` | Capital & risk | 100000 / 1% / 3% |
-| `INVESTRIGHT_API_KEY` / `_SECRET` / `_REDIRECT_URL` | Broker (live data/orders) | — |
-| `OPENAI_API_KEY` | AI agent + web-search research | empty (optional) |
-| `TELEGRAM_BOT_TOKEN` / `_CHAT_ID` | Daily reports | empty (optional) |
-| `LIVE_TRADING_ENABLED` / `LIVE_TRADING_DRY_RUN` | Real-money gate | false / true |
-
-Runtime settings (editable on the Config page, persisted in `data/settings.json`):
-the **investment hard limit** (default ₹100, applies to paper AND live orders),
-**trading mode** (`paper`/`live`), and **recommendation mode** (`agent`/`quant`).
+| `COINDCX_API_KEY` / `COINDCX_API_SECRET` | CoinDCX trade-enabled key | — |
+| `CRYPTO_DRY_RUN` | Simulate orders (safety gate) | `true` |
+| `CRYPTO_MAX_ORDER_VALUE` | Per-order value cap (quote ccy) | `500` |
+| `CRYPTO_QUOTE` | Default quote currency | `INR` |
 
 ## Tests
 
 ```bash
-uv run pytest                 # 180 tests
+uv run pytest                 # full suite (crypto + inherited stock engine)
+uv run pytest tests/engine/test_coindcx.py tests/test_mcp_server.py   # crypto only
 uv run pytest --cov=app       # with coverage
 ```
 
-InvestRight and OpenAI are fully mocked — tests never hit a real API.
+CoinDCX (and InvestRight/OpenAI) are fully mocked — tests never hit a real API.
 
-## Project status
+---
 
-See **PROGRESS.md** for the full phase log and the **Pending / Not Done** table
-(autonomous orchestrator, Telegram push for recos, and firing live orders for
-real are the main outstanding items). See **CLAUDE.md** for architecture and the
-full endpoint list.
+## Inherited: NSE stock engine (still functional)
+
+The original intraday stock bot this repo was forked from. It pulls **free** Indian
+market news, fuses it with a technical read to produce **buy/sell recommendations**,
+lets you **paper-trade any NSE ticker with real live prices**, and runs the same
+strategy code in backtest and paper-replay. Real-money orders via HDFC InvestRight are
+wired but **off by default** behind multiple safeguards — and need the SEBI static IP
+that pushed this project toward crypto in the first place.
+
+It's kept because the crypto agent **reuses its building blocks**: the indicator
+helpers (`app/strategies/base.py`), the paper-book/scoreboard pattern
+(`app/reco/portfolio.py`), and the cost/risk discipline.
+
+Run the stock dashboard (optional):
+
+```bash
+uv run uvicorn app.api.main:app --port 8000     # backend
+cd frontend && npm install && npm run dev        # → http://localhost:5173
+uv run python scripts/bootstrap_data.py          # backfill candles for backtest/paper
+uv run python scripts/run_backtest.py            # backtest strategies over stored data
+```
+
+| Piece | Where |
+|---|---|
+| Recommendations (news + technical fusion / quant) | `app/reco/engine.py`, `app/reco/quant.py` |
+| Paper portfolio + scoreboard | `app/reco/portfolio.py` |
+| Strategies (ORB / EMA cross / VWAP reversion) | `app/strategies/intraday.py` |
+| Risk as code (sizing, sector cap, kill switch) | `app/engine/risk.py` |
+| Indian cost model | `app/engine/broker.py` |
+| Guarded live orders (InvestRight) | `app/engine/live_broker.py`, `app/engine/investright.py` |
+| REST + WebSocket API | `app/api/main.py` |
+| React dashboard | `frontend/` |
+
+Full architecture and the endpoint list are in **CLAUDE.md**; the InvestRight API
+reference is in `.claude/skills/investright-api/SKILL.md`.
