@@ -51,3 +51,9 @@ async def test_scan_skips_markets_whose_candles_fail():
     out = await crypto_scanner.scan_markets(
         _FakeClient(candle_error_pair="I-BTC_INR"), quote="INR", universe=10, top_n=8)
     assert [s["market"] for s in out] == ["ETHINR"]
+
+
+async def test_liquid_markets_ranks_by_turnover_and_filters_quote():
+    """liquid_markets keeps only the quote currency and orders by 24h turnover."""
+    out = await crypto_scanner.liquid_markets(_FakeClient(), quote="INR", n=10)
+    assert out == [("BTCINR", "I-BTC_INR"), ("ETHINR", "I-ETH_INR")]  # DOGEUSDT filtered, BTC most liquid

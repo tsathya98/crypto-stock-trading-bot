@@ -150,9 +150,11 @@ rolls a window across history: grid-search the signal params on an in-sample *tr
 score the chosen params on the next, **unseen** *test* slice, and step forward — stitching the
 out-of-sample test returns together. To enable the grid search, `analyze_candles` takes an optional
 `params` override (`SIGNAL_DEFAULTS`: ema periods, `rsi_buy`, atr mults), threaded through
-`backtest_market(params=...)`. **Verdict (2026-06-17): even re-optimised, no consistent
-out-of-sample edge** — on 4h, 2/3 coins lose money out-of-sample and the one "win" is a single
-outlier window; on daily it only beats B&H by sitting out the crash. Keep on paper.
+`backtest_market(params=...)`. The grid also toggles `use_macd` / `use_volume` (optional BUY
+confirmations added to `analyze_candles`) so the harness decides if they earn their keep — they
+didn't. **Verdict (2026-06-17): no out-of-sample edge, and it is NOT a BTC artefact** — walk-forward
+across the **10 most-liquid INR coins** (daily, ~1yr) made money on only **1/10** (avg OOS −7.9% vs
+B&H +0.6%); "beats B&H" cases just lose less by sitting out crashes. Keep on paper.
 
 ### Signal logic (`crypto_signal.analyze_candles`) — deterministic, regime-filtered EMA/RSI
 Pure function over candle dicts (oldest first); needs ≥ its regime-EMA period of candles.
