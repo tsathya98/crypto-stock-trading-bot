@@ -68,6 +68,16 @@ async def test_candles_reversed_to_oldest_first(monkeypatch):
     assert [c["time"] for c in await client.candles("B-BTC_USDT")] == [1, 2, 3]
 
 
+async def test_funding_rates_keys_by_market(monkeypatch):
+    """funding_rates flattens the snapshot to {futures_market: funding_rate}, skipping rows without fr."""
+    client = _client(monkeypatch)
+    client._client.get.return_value = _resp({"prices": {
+        "B-BTC_USDT": {"mkt": "BTCUSDT", "fr": 0.0001},
+        "B-ETH_USDT": {"mkt": "ETHUSDT"},  # no funding rate → skipped
+    }})
+    assert await client.funding_rates() == {"BTCUSDT": 0.0001}
+
+
 async def test_private_requires_credentials():
     """A private call without key/secret raises before any request."""
     client = CoinDCXClient(api_key="", api_secret="")

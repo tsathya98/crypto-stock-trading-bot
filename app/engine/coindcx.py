@@ -200,6 +200,21 @@ class CoinDCXClient:
         )
         return list(reversed(data))
 
+    async def funding_rates(self) -> dict[str, float]:
+        """Current perpetual-futures funding rate per futures market (real-time snapshot).
+
+        CoinDCX exposes only this *live* snapshot — there is no historical funding
+        series — so a funding-as-signal study must collect it forward over time
+        (see ``scripts/log_funding.py``). The ``mkt`` field (e.g. ``"BTCUSDT"``) is
+        the natural key; the ``fr`` field is the funding rate.
+
+        Returns:
+            ``{futures_market: funding_rate}`` for every instrument in the snapshot.
+        """
+        data = await self._public(PUBLIC_BASE, "/market_data/v3/current_prices/futures/rt")
+        prices = data.get("prices", {}) if isinstance(data, dict) else {}
+        return {v.get("mkt", k): v["fr"] for k, v in prices.items() if "fr" in v}
+
     # ----- Private (signed) ------------------------------------------------------
 
     async def balances(self) -> list[dict]:

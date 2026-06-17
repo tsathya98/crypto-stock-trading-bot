@@ -37,7 +37,7 @@ statistical edge may be **unharvestable at ₹1,100 net of ~1% round-trip fees**
 | 3 | Mean-reversion (buy oversold dips, take-profit at mean) | counter-trend timing | `run_walkforward.py --mode reversion --top 10` | **FAIL** | made money **2/10**; avg OOS **−4.9%** vs B&H +2.4% |
 | 4 | Cross-sectional rotation (hold strongest coins, rotate) | relative strength across coins | `run_rotation.py --top 10` | **FAIL** | OOS **−31.4%** vs universe-hold +6.4%; train **+1375%** → test −27% (textbook overfit, caught by walk-forward) |
 | 5 | Low-turnover trend (hold above long EMA, exit on cross, no trailing stop) | minimal-turnover regime following | `run_walkforward.py --mode slowtrend` | **FAIL** | daily: net-positive **2/10**, avg OOS **−10.1%** vs B&H −5.0% (beats B&H 6/10 *defensively* — sits in cash through bears, loses less — but not net-positive); 4h whipsaws (PAXG/XAUT churned 80+ trades to −86%) |
-| 6 | Funding-rate / basis as a directional signal | perp funding (different *data source*) | — | **BLOCKED (data)** | CoinDCX exposes only a *real-time* funding snapshot (`/futures/rt` `fr` field), no historical series — backtest would need weeks of self-logged funding or a paid feed |
+| 6 | Funding-rate / basis as a directional signal | perp funding (different *data source*) | `scripts/log_funding.py` (forward-collecting) | **BLOCKED → collecting** | no historical funding series exists; **as of 2026-06-17 we forward-log the real-time snapshot** to `data/crypto/funding.jsonl` (`client.funding_rates()`). Schedule it ~every 4h; once ~weeks of history accumulate, walk-forward funding-as-signal for real. Until then it stays unverified — **no deploying on it** |
 | 7 | Volatility-regime gating (trade only when ATR/price ≤ ceiling) | volatility conditioning variable | `run_walkforward.py --mode volregime` | **FAIL** | 4h: beat B&H **4/10**, net-positive **2/10**, avg OOS **−9.0%** vs +2.5% (BTC's +84% is one lucky window; cross-section negative) |
 | 8 | Alternative data (on-chain flows, exchange net-flows, social sentiment) | non-price external data | — | **BLOCKED (data)** | requires external/paid feeds with backtestable history; irrational to subscribe at ₹1,100 capital |
 
@@ -54,9 +54,19 @@ One honest, useful by-product: **#5 slowtrend is defensively better than holding
 6/10 coins by going to cash in downtrends) — it just doesn't manufacture positive expectancy after fees. That
 is a *risk-reduction* property, not alpha.
 
-## Queue: exhausted
+## Queue: exhausted (one item now forward-collecting)
 
-All eight queued hypotheses are resolved (#1–#5, #7 tested; #6, #8 data-blocked). To re-open the hunt, a new
-hypothesis must clear rule 1 (a genuinely different mechanism or data source) **and** be backtestable on data
-we can actually obtain for free. If a future hypothesis ever returns a PASS, do **not** deploy — escalate to a
-deeper purged out-of-sample test first, then a ₹50 live plumbing test, never the full balance.
+All eight queued hypotheses are resolved: #1–#5 and #7 **tested (all FAIL)**; #8 **data-blocked**; #6
+**reopened as forward-collection** — we can't backtest funding without history, so we started logging it
+(`scripts/log_funding.py`) to build that history honestly. The only legitimate way to keep the hunt alive
+without data-snooping is exactly this: collect a *new data source* forward, then test it once enough exists.
+
+To re-open any other line, a hypothesis must clear rule 1 (a genuinely different mechanism or data source)
+**and** be backtestable on data we can actually obtain for free — not the Nth price-indicator tweak. If a
+future hypothesis ever returns a PASS, do **not** deploy: escalate to a deeper purged out-of-sample test
+first, then a ₹50 live plumbing test, never the full balance.
+
+### Next action when funding history has accumulated (~weeks)
+Read `data/crypto/funding.jsonl`, align each market's funding series to its candles, and walk-forward a
+signal that biases long exposure by the funding sign/percentile (crowd-positioning sentiment — *not*
+arbitraging the carry). Apply the same pre-registered bar. Add a ledger row with the verdict.
