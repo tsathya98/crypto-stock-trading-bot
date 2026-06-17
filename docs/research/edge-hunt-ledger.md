@@ -54,6 +54,22 @@ One honest, useful by-product: **#5 slowtrend is defensively better than holding
 6/10 coins by going to cash in downtrends) — it just doesn't manufacture positive expectancy after fees. That
 is a *risk-reduction* property, not alpha.
 
+### Robustness check (2026-06-17): bigger universe + longer windows — verdict holds
+Re-ran every testable mode on the **top 20** liquid coins over **4h / 2000 bars (~11 months), train 500 /
+test 150**. The FAIL is not a small-sample artefact — it gets *firmer* with more data:
+
+| Mode | Beat B&H | Net-positive | Avg OOS | Avg B&H |
+|---|---|---|---|---|
+| trend | 9/20 | **1/20** | −14.3% | +4.5% |
+| slowtrend | 4/20 | **2/20** | −27.1% | +4.5% |
+| reversion | 11/20 | **7/20** | −4.0% | +4.5% |
+| volregime | 11/20 | **3/20** | −4.3% | +4.5% |
+| rotation | — | no | −2.5% | +0.2% (universe-hold) |
+
+A wider universe pulls in more flat/choppy assets (PAXG, XAUT, USDT) that whipsaw the trend modes harder
+(slowtrend worsened to −27%). Reversion is the "least bad" (7/20 net-positive) but still net-negative on
+average and loses to simply holding. **No mode clears the pre-registered bar at any scale tested.**
+
 ## Queue: exhausted (one item now forward-collecting)
 
 All eight queued hypotheses are resolved: #1–#5 and #7 **tested (all FAIL)**; #8 **data-blocked**; #6
