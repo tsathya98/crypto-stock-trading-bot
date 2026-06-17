@@ -117,7 +117,7 @@ SIGNAL_DEFAULTS = {
     "atr_period": 14, "atr_stop_mult": 1.5, "atr_target_mult": 2.25,
     "macd_fast": 12, "macd_slow": 26, "macd_signal": 9, "use_macd": False,  # MACD line > signal confirms a BUY
     "vol_period": 20, "use_volume": False,             # last volume above its average confirms a BUY
-    "mode": "trend",                                   # "trend" (momentum) | "reversion" (oversold dips) | "slowtrend" (low-turnover regime hold)
+    "mode": "trend",                                   # "trend" (momentum) | "reversion" (oversold dips) | "slowtrend" (regime hold) | "emacross" (dual-EMA crossover)
     "rsi_oversold": 30, "reversion_regime": True,      # reversion: BUY when RSI ≤ oversold (optionally only in an uptrend)
     "use_vol_regime": False, "vol_regime_max": 0.05,   # volatility gating: only BUY when ATR/price ≤ ceiling (skip chaos)
 }
@@ -146,7 +146,7 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
     """
     p = SIGNAL_DEFAULTS if params is None else {**SIGNAL_DEFAULTS, **params}
     closes = [float(c["close"]) for c in candles if float(c.get("close") or 0) > 0]
-    if len(closes) < p["ema_regime"]:
+    if len(closes) < max(p["ema_regime"], p["ema_slow"], p["ema_fast"]):  # deepest EMA in play
         return {"side": "FLAT", "confidence": 0.0, "reason": "insufficient history"}
     price = closes[-1]
     ema_fast, ema_slow = ema(closes, p["ema_fast"]), ema(closes, p["ema_slow"])
@@ -154,7 +154,16 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
     atr_val = atr(candles, p["atr_period"]) or price * 0.01  # absolute price units; small fallback
     trend_up = ema_fast > ema_slow
     regime_up = price > ema_regime     # higher-timeframe trend filter
-    if p["mode"] == "slowtrend":
+    if p["mode"] == "emacross":
+        # Pure dual-EMA crossover (no regime/RSI/stop): long while the fast EMA is above
+        # the slow EMA, exit on the down-cross. The classic 9/21, 20/55 and 50/200 "golden
+        # cross" systems. exit_on_signal drives the exit; stop/target are unused here.
+        if trend_up:
+            side, conf, stop, target = "BUY", min(1.0, 0.5 + abs(ema_fast - ema_slow) / price), 0.0, 0.0
+        else:
+            side, conf, stop, target = "SELL", 0.5, 0.0, 0.0
+        reason = f"emacross: EMA{p['ema_fast']} {'>' if trend_up else '<='} EMA{p['ema_slow']}"
+    elif p["mode"] == "slowtrend":
         # Low-turnover trend-following: hold while price is above the long regime EMA,
         # exit when it drops below — no fast-EMA/RSI churn, no ATR trailing stop. The one
         # family the literature says survives *gross*; the test is whether trading this

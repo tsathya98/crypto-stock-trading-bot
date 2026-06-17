@@ -180,25 +180,67 @@ class CoinDCXClient:
                 return row
         raise CoinDCXError(f"ticker: market {market!r} not found")
 
-    async def candles(self, pair: str, interval: str = "5m", limit: int = 200) -> list[dict]:
+    async def candles(self, pair: str, interval: str = "5m", limit: int = 200,
+                      *, start_ms: int | None = None, end_ms: int | None = None) -> list[dict]:
         """OHLCV candles for a pair, oldest first.
 
         Args:
             pair: Public-data pair code, e.g. ``"B-BTC_USDT"`` or ``"I-BTC_INR"``
                 (from a market's ``pair`` field — not the same as ``market``).
-            interval: Candle interval (1m, 5m, 15m, 1h, 1d, ...).
-            limit: Number of candles to fetch.
+            interval: Candle interval (1m, 5m, 15m, 1h, 4h, 1d, ...).
+            limit: Number of candles to fetch (CoinDCX caps the response at 1000).
+            start_ms: Optional inclusive window start (epoch ms).
+            end_ms: Optional inclusive window end (epoch ms) — page backward by
+                walking this earlier (see ``candle_history``).
 
         Returns:
             List of ``{open, high, low, close, volume, time}`` dicts, oldest
             first (CoinDCX returns newest first; this reverses it to match the
             oldest-first convention the indicator helpers expect).
         """
-        data = await self._public(
-            PUBLIC_BASE, "/market_data/candles",
-            {"pair": pair, "interval": interval, "limit": limit},
-        )
+        params = {"pair": pair, "interval": interval, "limit": limit}
+        if start_ms is not None:
+            params["startTime"] = start_ms
+        if end_ms is not None:
+            params["endTime"] = end_ms
+        data = await self._public(PUBLIC_BASE, "/market_data/candles", params)
         return list(reversed(data))
+
+    async def candle_history(self, pair: str, interval: str, bars: int) -> list[dict]:
+        """Assemble a long candle history, paging backward past the 1000/call API cap.
+
+        CoinDCX returns at most 1000 candles per request, so a multi-year 4h history
+        needs several calls walking ``end_ms`` earlier each time. De-duplicates by
+        timestamp and returns the most-recent ``bars`` candles oldest-first, ready for
+        the indicator helpers and the backtester.
+
+        Args:
+            pair: Public-data pair code (e.g. ``"I-BTC_INR"``).
+            interval: Candle interval (1m/5m/15m/1h/4h/1d).
+            bars: Target number of most-recent candles to assemble.
+
+        Returns:
+            List of OHLCV dicts oldest-first, length ``min(bars, available)``.
+        """
+        batch = await self.candles(pair, interval=interval, limit=1000)  # newest 1000
+        by_time = {c["time"]: c for c in batch}
+        times = sorted(by_time)
+        if len(times) < 2:
+            return [by_time[t] for t in times]
+        step = times[1] - times[0]            # candle spacing inferred from the newest batch
+        oldest = times[0]
+        while len(by_time) < bars:
+            end = oldest - 1                  # the API ignores endTime alone — page explicit [start, end] windows
+            batch = await self.candles(pair, interval=interval, limit=1000,
+                                       start_ms=end - 1000 * step, end_ms=end)
+            if not batch:
+                break
+            new_oldest = min(c["time"] for c in batch)
+            by_time.update({c["time"]: c for c in batch})
+            if new_oldest >= oldest:
+                break                         # no older data returned — history exhausted
+            oldest = new_oldest
+        return [by_time[t] for t in sorted(by_time)][-bars:]
 
     async def funding_rates(self) -> dict[str, float]:
         """Current perpetual-futures funding rate per futures market (real-time snapshot).

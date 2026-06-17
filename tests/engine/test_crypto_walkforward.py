@@ -60,3 +60,14 @@ def test_walk_forward_volregime_grid():
     candles = _candles([100.0 + i for i in range(80)] + [180.0 - i for i in range(80)])
     wf = crypto_walkforward.walk_forward(candles, grid=_VOLREGIME_GRID, train=60, test=20)
     assert wf["n_windows"] >= 1 and "oos_return_pct" in wf
+
+
+_EMACROSS_GRID = {"mode": ["emacross"], "ema_fast": [9], "ema_slow": [21],
+                  "atr_trail_mult": [3.0], "min_confidence": [0.0]}
+
+
+def test_walk_forward_emacross_warmup_from_slow_ema():
+    """Emacross grid (edge-hunt #9) sets warmup from the slow EMA (no ema_regime key) and runs end-to-end."""
+    candles = _candles([100.0 + i for i in range(80)] + [180.0 - i for i in range(80)])
+    wf = crypto_walkforward.walk_forward(candles, grid=_EMACROSS_GRID, train=60, test=20, exit_on_signal=True)
+    assert wf["n_windows"] >= 1 and "oos_return_pct" in wf

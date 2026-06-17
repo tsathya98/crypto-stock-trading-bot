@@ -25,6 +25,7 @@ from app.engine.coindcx import CoinDCXClient, CoinDCXError
 from app.engine.crypto_scanner import liquid_markets
 from app.engine.crypto_trader import pair_for
 from app.engine.crypto_walkforward import (
+    EMACROSS_GRID,
     REVERSION_GRID,
     SLOWTREND_GRID,
     VOLREGIME_GRID,
@@ -37,6 +38,7 @@ _MODES = {
     "reversion": (REVERSION_GRID, True, False),
     "slowtrend": (SLOWTREND_GRID, False, True),
     "volregime": (VOLREGIME_GRID, False, False),
+    "emacross": (EMACROSS_GRID, False, True),
 }
 
 
@@ -71,7 +73,7 @@ async def main() -> None:
     try:
         for market in markets:
             try:
-                candles = await client.candles(await pair_for(client, market), interval=args.interval, limit=args.limit)
+                candles = await client.candle_history(await pair_for(client, market), args.interval, args.limit)
                 wf = walk_forward(candles, grid=grid, train=args.train, test=args.test,
                                   fee_pct=settings.crypto_fee_pct, start_cash=args.start_cash,
                                   take_profit=take_profit, exit_on_signal=exit_on_signal)

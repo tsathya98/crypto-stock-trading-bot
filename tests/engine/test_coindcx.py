@@ -68,6 +68,19 @@ async def test_candles_reversed_to_oldest_first(monkeypatch):
     assert [c["time"] for c in await client.candles("B-BTC_USDT")] == [1, 2, 3]
 
 
+async def test_candle_history_pages_backward(monkeypatch):
+    """candle_history pages older windows, de-dupes by time, and returns the newest ``bars`` oldest-first."""
+    client = _client(monkeypatch)
+    # newest batch, then an older batch, then a no-progress batch (history exhausted → stop).
+    client.candles = AsyncMock(side_effect=[
+        [{"time": 300}, {"time": 400}],   # first (newest 1000) call
+        [{"time": 100}, {"time": 200}],   # paged-back window
+        [{"time": 100}],                  # no older data → loop breaks
+    ])
+    out = await client.candle_history("I-BTC_INR", "4h", bars=3)
+    assert [c["time"] for c in out] == [200, 300, 400]  # oldest-first, trimmed to the newest 3
+
+
 async def test_funding_rates_keys_by_market(monkeypatch):
     """funding_rates flattens the snapshot to {futures_market: funding_rate}, skipping rows without fr."""
     client = _client(monkeypatch)

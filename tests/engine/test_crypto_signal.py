@@ -75,3 +75,12 @@ def test_vol_regime_gate_blocks_buy():
     closes = [100.0 + i for i in range(60)]
     assert analyze_candles(_candles(closes), {"use_vol_regime": True, "vol_regime_max": 0.001})["side"] == "FLAT"
     assert analyze_candles(_candles(closes))["side"] == "BUY"  # without the gate it still buys
+
+
+def test_emacross_mode_follows_cross():
+    """Emacross (edge-hunt #9) buys while the fast EMA leads the slow and exits on the down-cross."""
+    assert analyze_candles(_candles([100.0 + i for i in range(60)]), {"mode": "emacross"})["side"] == "BUY"
+    assert analyze_candles(_candles([160.0 - i for i in range(60)]), {"mode": "emacross"})["side"] == "SELL"
+    # A 50/200 golden-cross needs 200 bars of history; 60 is not enough → FLAT (guarded by the deepest EMA).
+    assert analyze_candles(_candles([100.0 + i for i in range(60)]),
+                           {"mode": "emacross", "ema_fast": 50, "ema_slow": 200})["side"] == "FLAT"

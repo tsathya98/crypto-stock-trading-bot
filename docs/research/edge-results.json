@@ -1,7 +1,7 @@
 {
-  "updated": "2026-06-17",
-  "protocol": "Walk-forward, out-of-sample, across ≥ 10 coins, net of ~0.5%/side fees. A strategy PASSES only if it both beats buy-and-hold AND is net-positive out-of-sample. Paper-only until something PASSES.",
-  "verdict": "Fixed hypothesis list exhausted. All six testable families FAIL out-of-sample; the two remaining ideas are data-blocked (no free backtestable history). Evidence-backed conclusion: no deployable edge at this scale — reached having risked ₹0. The bot stays on paper.",
+  "updated": "2026-06-18",
+  "protocol": "Walk-forward, out-of-sample, across ≥ 7 coins, net of ~0.5%/side fees. A strategy PASSES only if it both beats buy-and-hold AND is net-positive out-of-sample. Paper-only until something PASSES.",
+  "verdict": "Fixed hypothesis list exhausted, plus the classic EMA crossovers (9/21, 20/55, 50/200) on the mega-caps over 2 years. All seven testable families FAIL out-of-sample; two ideas remain data-blocked. The EMA-crossover test is the clearest lesson: a fixed daily backtest looked brilliant (+67% avg) but was pure hindsight pair-selection in a bear window — walk-forward (re-picking the pair from past data only) gave −12.4% avg and lost to holding, and the 4h version was whipsawed to −83% by fees. No deployable edge at this scale, reached having risked ₹0. The bot stays on paper / hold-DCA.",
   "results": [
     {"id": 1, "name": "EMA/RSI momentum + ATR trailing stop", "mechanism": "per-coin momentum timing", "tool": "run_walkforward.py --mode trend", "verdict": "FAIL", "oos": "made money 1/10 coins; avg OOS −7.9% vs B&H +0.6%"},
     {"id": 2, "name": "+ MACD / volume confirmation", "mechanism": "momentum filters", "tool": "trend grid toggles", "verdict": "FAIL", "oos": "did not help; still 1/10"},
@@ -10,6 +10,7 @@
     {"id": 5, "name": "Low-turnover trend (hold above long EMA, exit on cross)", "mechanism": "minimal-turnover regime following", "tool": "run_walkforward.py --mode slowtrend", "verdict": "FAIL", "oos": "net-positive only 2/10; avg OOS −10.1% vs B&H −5.0% — beats B&H 6/10 defensively (sits in cash through bears) but not net-positive"},
     {"id": 6, "name": "Funding-rate / basis as a directional signal", "mechanism": "perp funding (different data source)", "tool": "—", "verdict": "BLOCKED", "oos": "CoinDCX exposes only a real-time funding snapshot, no historical series to backtest"},
     {"id": 7, "name": "Volatility-regime gating (trade only when ATR/price ≤ ceiling)", "mechanism": "volatility conditioning variable", "tool": "run_walkforward.py --mode volregime", "verdict": "FAIL", "oos": "beat B&H 4/10, net-positive 2/10; avg OOS −9.0% vs +2.5% (BTC's +84% is one lucky window)"},
-    {"id": 8, "name": "Alternative data (on-chain flows, sentiment)", "mechanism": "non-price external data", "tool": "—", "verdict": "BLOCKED", "oos": "requires external/paid feeds with backtestable history; irrational at ₹1,100 capital"}
+    {"id": 8, "name": "Alternative data (on-chain flows, sentiment)", "mechanism": "non-price external data", "tool": "—", "verdict": "BLOCKED", "oos": "requires external/paid feeds with backtestable history; irrational at ₹1,100 capital"},
+    {"id": 9, "name": "Dual-EMA crossover — 9/21, 20/55, 50/200 (H4 + daily)", "mechanism": "moving-average crossover trend-following", "tool": "benchmark_strategies.py + run_walkforward.py --mode emacross", "verdict": "FAIL", "oos": "Fixed daily backtest flattered it (+67% avg, beats B&H 7/7) but that is hindsight pair-selection in a −50% bear window. Walk-forward daily: made money 2/7, avg OOS −12.4% vs B&H +7.5%. 4h over 2y: whipsawed by fees — fixed −83% avg, walk-forward wiped 3/7 coins to −100%. Classic crossover lag + fee drag; no robust OOS edge."}
   ]
 }

@@ -40,15 +40,31 @@ statistical edge may be **unharvestable at ₹1,100 net of ~1% round-trip fees**
 | 6 | Funding-rate / basis as a directional signal | perp funding (different *data source*) | `scripts/log_funding.py` (forward-collecting) | **BLOCKED → collecting** | no historical funding series exists; **as of 2026-06-17 we forward-log the real-time snapshot** to `data/crypto/funding.jsonl` (`client.funding_rates()`). Schedule it ~every 4h; once ~weeks of history accumulate, walk-forward funding-as-signal for real. Until then it stays unverified — **no deploying on it** |
 | 7 | Volatility-regime gating (trade only when ATR/price ≤ ceiling) | volatility conditioning variable | `run_walkforward.py --mode volregime` | **FAIL** | 4h: beat B&H **4/10**, net-positive **2/10**, avg OOS **−9.0%** vs +2.5% (BTC's +84% is one lucky window; cross-section negative) |
 | 8 | Alternative data (on-chain flows, exchange net-flows, social sentiment) | non-price external data | — | **BLOCKED (data)** | requires external/paid feeds with backtestable history; irrational to subscribe at ₹1,100 capital |
+| 9 | Dual-EMA crossover — **9/21, 20/55, 50/200** (H4 + daily, the classics) | moving-average crossover trend-following | `benchmark_strategies.py` + `run_walkforward.py --mode emacross` | **FAIL** | **The clearest data-snooping lesson yet.** Fixed *daily* backtest looked brilliant — emacross 9/21 **+67% avg**, beat B&H **7/7** — but that is hindsight (I picked the pair *knowing* it won this −50% bear window). Walk-forward (re-pick the pair from past data only, daily): made money **2/7**, avg OOS **−12.4%** vs B&H +7.5%. On **4h over 2 years** the same crossovers are whipsawed to death by fees: fixed **−83% avg**, walk-forward wiped **3/7 coins to −100%** (one XRP window compounded to a fake +887,000% — pure noise). Crossover lag + ~1% round-trip fee drag = no robust OOS edge. |
 
-**Standing verdict (2026-06-17): the fixed hypothesis list is exhausted — no hypothesis cleared the bar.**
-Six price/portfolio families were walk-forwarded out-of-sample, net of fees, across a 10-coin universe;
-**all six FAIL** to be both net-positive and beat buy-and-hold. The two remaining queued ideas (funding-rate,
-alternative data) are **data-blocked** — the free CoinDCX spot/futures API gives no backtestable history for
-them, and buying a data feed is irrational at this capital. Per protocol rule 5, **we stop here**: the
-evidence-backed conclusion is **no deployable edge at this scale**, reached having lost ₹0. Independently
+**Standing verdict (2026-06-18): the fixed hypothesis list is exhausted — no hypothesis cleared the bar.**
+Seven price/portfolio families (now including the classic EMA crossovers #9) were walk-forwarded out-of-sample,
+net of fees; **all seven FAIL** to be both net-positive and beat buy-and-hold. The two remaining queued ideas
+(funding-rate, alternative data) are **data-blocked** — the free CoinDCX spot/futures API gives no backtestable
+history for them, and buying a data feed is irrational at this capital. Per protocol rule 5, **we stop here**:
+the evidence-backed conclusion is **no deployable edge at this scale**, reached having lost ₹0. Independently
 corroborated by the literature review in [2026-06-17-edge-verdict.md](2026-06-17-edge-verdict.md). The bot
-stays on paper (`CRYPTO_DRY_RUN=true`) as a risk-controlled platform.
+stays on paper (`CRYPTO_DRY_RUN=true`) as a risk-controlled platform. A fresh **skeptical
+literature sweep (2026-06-18)** independently reaches the same verdict and is recorded with
+citations in [2026-06-18-strategy-edge-research.md](2026-06-18-strategy-edge-research.md):
+academic studies find EMA crossovers collapse out-of-sample (BTC EMA 18/47 116%→3.6%, ETH EMA
+10/35 144%→**−9.4%** OOS), the "best of many rules" is a data-snooping mirage (White's Reality
+Check), and the *only* durable crypto-TA advantage is **risk-adjusted/drawdown-avoidance, not
+raw return** — exactly our slowtrend property. LLM/agent bots are debunked as alpha sources
+(most fail to beat buy-and-hold; 1/19 studies even modelled fees), so **Brain B will not conjure
+edge** either.
+
+The EMA-crossover test (#9) is worth keeping front-of-mind because it is the **most seductive trap**: on a
+single daily window a crossover can look like a 60%+ winner that beats holding on every coin — and it is
+entirely an artefact of choosing the pair after seeing the result, in a market that happened to fall. The
+moment you (a) re-choose the pair from past data only or (b) move to a faster timeframe where fees bite, the
+"edge" turns negative. This is exactly why the protocol forbids fixed-backtest bragging and demands
+walk-forward.
 
 One honest, useful by-product: **#5 slowtrend is defensively better than holding** (it beat buy-and-hold on
 6/10 coins by going to cash in downtrends) — it just doesn't manufacture positive expectancy after fees. That

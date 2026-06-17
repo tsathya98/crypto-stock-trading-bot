@@ -61,9 +61,20 @@ VOLREGIME_GRID: dict[str, list] = {
     "vol_regime_max": [0.02, 0.035, 0.05],   # ATR/price ceiling to trade under
 }
 
+# Pure dual-EMA crossover (edge-hunt #9): long while the fast EMA > slow EMA, exit on the
+# down-cross — the classic 9/21, 20/55 and 50/200 "golden cross" systems, no RSI/regime/stop.
+# Run with ``exit_on_signal=True``; the crossover pair is the only knob (slow EMA sets warmup).
+EMACROSS_GRID: dict[str, list] = {
+    "mode": ["emacross"],
+    "ema_fast": [9, 20, 50],
+    "ema_slow": [21, 55, 200],
+    "atr_trail_mult": [3.0],   # unused (no stop) — kept for the shared signature
+    "min_confidence": [0.0],   # take every crossover
+}
+
 # Which grid keys are signal-shape params (passed to analyze_candles) vs execution params.
-_SIGNAL_KEYS = {"ema_regime", "rsi_buy", "use_macd", "use_volume", "mode", "rsi_oversold",
-                "reversion_regime", "use_vol_regime", "vol_regime_max"}
+_SIGNAL_KEYS = {"ema_regime", "ema_fast", "ema_slow", "rsi_buy", "use_macd", "use_volume",
+                "mode", "rsi_oversold", "reversion_regime", "use_vol_regime", "vol_regime_max"}
 
 
 def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float,
@@ -136,7 +147,7 @@ def walk_forward(
     grid = grid or DEFAULT_GRID
     combos = [dict(zip(grid, vals)) for vals in product(*grid.values())]
     step = step or test
-    warmup = max(grid["ema_regime"]) + 1  # enough history for the deepest regime EMA
+    warmup = max(max(grid.get(k, [0])) for k in ("ema_regime", "ema_slow", "ema_fast")) + 1  # deepest EMA in the grid
 
     windows: list[dict] = []
     eq_mult, bh_mult, oos_trades, oos_wins = 1.0, 1.0, 0, 0
