@@ -71,8 +71,9 @@ before a single rupee goes live.
 3. **CoinDCX is NOT in ccxt or Freqtrade.** Keep the bespoke HMAC client. Borrow signing
    patterns from `svamja/coindcx-python`.
 4. **Freqtrade is GPLv3** — study/reimplement patterns, never copy code into this repo.
-5. **No-backend loop security:** `--dangerously-skip-permissions` = unrestricted shell.
-   Sandbox it. Keep withdrawal off (done) and `CRYPTO_DRY_RUN=true` until paper-proven.
+5. **Loop security:** the Claude brain runs under **`--permission-mode auto`** (classifier
+   vets every action), NOT `--dangerously-skip-permissions`. Pre-allow only the project's
+   dry-run-guarded tools. Keep withdrawal off (done) and `CRYPTO_DRY_RUN=true` until paper-proven.
 
 ---
 

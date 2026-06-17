@@ -106,15 +106,22 @@ opens on BUY and exits via stops/targets/kill-switch; it never shorts (a SELL si
 
 ### Brain B — Claude-Code loop (`scripts/run_claude_agent.py`, `agent/PLAYBOOK.md`)
 The LLM alternative — the "$3,800/week" article's pattern for CoinDCX. The runner invokes
-`claude` headless (`-p`, `--dangerously-skip-permissions`, `--model opus`) on an interval; each
+`claude` headless (`-p`, `--permission-mode auto`, `--model opus`) on an interval; each
 cycle Claude reads `agent/PLAYBOOK.md` (standing orders) + `agent/JOURNAL.md` (its memory),
 then uses the **MCP tools** (eyes/hands) + **WebSearch** (news/"what to invest") to manage
 positions and place **dry-run** orders, and appends a cycle entry to the journal. The journal is
 both cross-cycle memory and the human-readable feed (`tail -f agent/JOURNAL.md`). Same
 `execute_order` guards as Brain A; the runner refuses to start live without `--i-understand-live`.
-**Run only one brain at a time** — they share one paper book. (Can't be launched from inside
-another Claude Code session — the harness blocks spawning a skip-permissions agent; run it from a
-normal terminal.)
+**Run only one brain at a time** — they share one paper book.
+
+**Auto mode, not `--dangerously-skip-permissions`.** Claude's auto-mode classifier vets every
+action, so dangerous moves (real-money transactions, push-to-main, editing secrets, spawning
+unsafe agents) stay blocked even unattended. The runner pre-allows only this project's
+dry-run-guarded tools (`mcp__coindcx`, `WebSearch`/`WebFetch`, `Read`/`Edit`/`Write` — see
+`ALLOWED_TOOLS`) so the paper loop functions; the classifier governs the rest. Inspect the rule
+set with `claude auto-mode config`. **Note:** because the classifier soft-denies "Real-World
+Transactions", a *real* (non-dry-run) order would need `place_order` pre-allowed — revisit
+`ALLOWED_TOOLS` and the in-code guards before ever going live.
 
 ### Signal logic (`crypto_signal.analyze_candles`) — deterministic, pure EMA/RSI
 Pure function over candle dicts (oldest first), so the same candles always yield the same

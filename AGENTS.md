@@ -93,13 +93,18 @@ routes through `execute_order`, so it is **paper-safe until `crypto_dry_run` is 
 
 ### Brain B — Claude-Code loop (`scripts/run_claude_agent.py`, `agent/PLAYBOOK.md`)
 The LLM alternative (the "$3,800/week" article pattern for CoinDCX). The runner invokes `claude`
-headless (`-p --dangerously-skip-permissions --model opus`) on an interval; each cycle Claude
-reads `agent/PLAYBOOK.md` (standing orders) + `agent/JOURNAL.md` (its memory), uses the **MCP
-tools** + **WebSearch** to manage positions and place **dry-run** orders, then appends a cycle
-entry to the journal (its memory + the human-readable feed). Same `execute_order` guards; refuses
-to start live without `--i-understand-live`. **Run only one brain at a time** (shared paper book).
-Can't be launched from inside another Claude Code session (harness blocks spawning a
-skip-permissions agent) — run it from a normal terminal.
+headless (`-p --permission-mode auto --model opus`) on an interval; each cycle Claude reads
+`agent/PLAYBOOK.md` (standing orders) + `agent/JOURNAL.md` (its memory), uses the **MCP tools** +
+**WebSearch** to manage positions and place **dry-run** orders, then appends a cycle entry to the
+journal (its memory + the human-readable feed). Same `execute_order` guards; refuses to start live
+without `--i-understand-live`. **Run only one brain at a time** (shared paper book).
+
+**Auto mode, not `--dangerously-skip-permissions`:** an LLM classifier vets each action, so
+real-money transactions, push-to-main, secret edits, and unsafe-agent spawns stay blocked even
+unattended. The runner pre-allows only the project's dry-run-guarded tools (`ALLOWED_TOOLS`:
+`mcp__coindcx`, `WebSearch`/`WebFetch`, `Read`/`Edit`/`Write`); the classifier governs the rest.
+Inspect rules via `claude auto-mode config`. A real (non-dry-run) order is soft-denied by the
+classifier unless `place_order` is explicitly pre-allowed — revisit before going live.
 
 ### Signal logic (`crypto_signal.analyze_candles`) — deterministic, pure EMA/RSI
 Pure function over candle dicts (oldest first), so the same candles always yield the same

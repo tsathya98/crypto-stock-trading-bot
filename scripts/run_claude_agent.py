@@ -9,6 +9,13 @@ both its memory across iterations and the human-readable feed you watch.
 This is the "$3,800/week" article's eyes+brain+hands pattern, but for CoinDCX and
 paper-safe: it inherits every guard in `execute_order` (dry-run, value cap, audit).
 
+Runs under Claude's **auto mode** (`--permission-mode auto`), not
+`--dangerously-skip-permissions`: an LLM safety classifier still vets every action,
+so genuinely dangerous moves (real-money transactions, pushing to main, editing
+secrets, spawning unsafe agents) stay blocked. We pre-allow only this project's
+dry-run-guarded MCP tools + WebSearch + the journal files so the paper loop can
+actually function unattended; the classifier governs everything else.
+
 Usage:
   uv run python scripts/run_claude_agent.py                 # loop forever, 5-min ticks
   uv run python scripts/run_claude_agent.py --interval 600 --max-iters 10
@@ -18,6 +25,10 @@ Requires the `claude` CLI on PATH and `.mcp.json` (auto-registers the coindcx se
 Refuses to start if CRYPTO_DRY_RUN is off, unless you pass --i-understand-live.
 Watch it live in another terminal:  tail -f agent/JOURNAL.md
 """
+
+# Tools pre-approved each cycle (auto mode's classifier vets everything else): this
+# project's dry-run-guarded MCP server, web research, and the journal read/write.
+ALLOWED_TOOLS = "mcp__coindcx,WebSearch,WebFetch,Read,Edit,Write"
 
 import argparse
 import subprocess
@@ -49,7 +60,8 @@ def _run_cycle(model: str, timeout: float) -> None:
         model: Model alias passed to `claude --model` (e.g. "opus").
         timeout: Per-cycle wall-clock limit in seconds.
     """
-    cmd = ["claude", "-p", PROMPT, "--dangerously-skip-permissions", "--model", model]
+    cmd = ["claude", "-p", PROMPT, "--permission-mode", "auto",
+           "--allowedTools", ALLOWED_TOOLS, "--model", model]
     try:
         result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
         out = (result.stdout or "") + (result.stderr or "")
