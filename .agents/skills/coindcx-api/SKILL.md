@@ -55,9 +55,12 @@ Returns one row per tradable pair. Fields the bot uses:
 - `coindcx_name` — the **market symbol** for orders/ticker, e.g. `"BTCINR"`.
 - `pair` — the **candles code** for the public-data host, e.g. `"I-BTC_INR"` (INR
   markets) or `"B-BTC_USDT"` (USDT markets). **Not the same as `coindcx_name`.**
-- `base_currency_short_name` / `target_currency_short_name` — base / quote (the quote is
-  the currency you pay in: INR or USDT).
-- `min_quantity`, `max_quantity`, `min_notional`, precision fields.
+- `base_currency_short_name` — the **pay-with / settlement** currency (INR or USDT).
+  `target_currency_short_name` — the **coin** being traded (BTC). ⚠️ CoinDCX's "base"
+  is the settlement currency — the **reverse** of the usual base/quote convention.
+  Filter markets by quote on `base_currency_short_name`.
+- `min_quantity` (min coin amount), `min_notional` (min order **value** in the quote ccy
+  — e.g. ₹100 for BTCINR), `status` (`active`), precision fields.
 
 ### Ticker (`GET https://api.coindcx.com/exchange/ticker`)
 Returns a list of all markets. Each row: `market` (= `coindcx_name`), `last_price`,

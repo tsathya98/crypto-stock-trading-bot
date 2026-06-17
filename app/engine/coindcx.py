@@ -13,6 +13,7 @@ guard and the per-order value cap live one layer up (the MCP server), so this
 client stays a faithful, testable wrapper around the raw API.
 """
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -25,6 +26,9 @@ from app.config.settings import settings
 BASE = "https://api.coindcx.com"
 PUBLIC_BASE = "https://public.coindcx.com"
 HTTP_TIMEOUT = httpx.Timeout(20.0)
+MAX_RETRIES = 3
+BACKOFF_BASE_SECONDS = 0.5
+RETRY_STATUSES = {429, 500, 502, 503, 504}  # rate-limit + transient server errors
 
 
 class CoinDCXError(RuntimeError):
@@ -58,18 +62,50 @@ class CoinDCXClient:
             The decoded JSON payload (dict or list).
 
         Raises:
-            CoinDCXError: On an undecodable body or an error status code.
+            CoinDCXError: On an undecodable body or an error status code. The
+                exchange's own ``message`` field is surfaced when present.
         """
         try:
             payload = resp.json()
         except ValueError as exc:
             raise CoinDCXError(f"{path} returned non-JSON (HTTP {resp.status_code})") from exc
         if resp.status_code >= 400:
-            raise CoinDCXError(f"{path} failed (HTTP {resp.status_code}): {payload}")
+            detail = payload.get("message", payload) if isinstance(payload, dict) else payload
+            raise CoinDCXError(f"{path} failed (HTTP {resp.status_code}): {detail}")
         return payload
 
+    async def _send(self, build) -> dict | list:
+        """Run a request with bounded exponential-backoff retries.
+
+        Retries transient transport errors and 429/5xx statuses; the thunk is
+        re-invoked each attempt so a signed call re-stamps its timestamp and
+        re-signs (CoinDCX rejects stale timestamps, so a retry must be fresh).
+
+        Args:
+            build: Zero-arg async thunk returning ``(response, path)``.
+
+        Returns:
+            The decoded JSON payload.
+
+        Raises:
+            CoinDCXError: After exhausting retries, or on a non-retryable error.
+        """
+        last: Exception | None = None
+        for attempt in range(MAX_RETRIES):
+            try:
+                resp, path = await build()
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last = exc
+            else:
+                if not (resp.status_code in RETRY_STATUSES and attempt < MAX_RETRIES - 1):
+                    return self._parse(resp, path)
+                last = CoinDCXError(f"{path} transient HTTP {resp.status_code}")
+            if attempt < MAX_RETRIES - 1:
+                await asyncio.sleep(BACKOFF_BASE_SECONDS * 2 ** attempt)
+        raise CoinDCXError(f"request failed after {MAX_RETRIES} attempts: {last}")
+
     async def _public(self, base: str, path: str, params: dict | None = None) -> dict | list:
-        """GET an unauthenticated endpoint.
+        """GET an unauthenticated endpoint (with retries).
 
         Args:
             base: Host base (``BASE`` for exchange, ``PUBLIC_BASE`` for candles).
@@ -79,15 +115,16 @@ class CoinDCXClient:
         Returns:
             The decoded JSON payload.
         """
-        resp = await self._client.get(f"{base}{path}", params=params)
-        return self._parse(resp, path)
+        async def build():
+            return await self._client.get(f"{base}{path}", params=params), path
+        return await self._send(build)
 
     async def _private(self, path: str, body: dict | None = None) -> dict | list:
-        """POST a signed endpoint (stamps a millisecond timestamp and signs it).
+        """POST a signed endpoint (re-stamped + re-signed per attempt, with retries).
 
         Args:
             path: Endpoint path under ``BASE``.
-            body: Request body (a ``timestamp`` is added automatically).
+            body: Request body (a millisecond ``timestamp`` is added automatically).
 
         Returns:
             The decoded JSON payload.
@@ -97,16 +134,18 @@ class CoinDCXClient:
         """
         if not self.api_key or not self.api_secret:
             raise CoinDCXError("CoinDCX API key/secret not configured — set them in .env")
-        payload = {**(body or {}), "timestamp": int(time.time() * 1000)}
-        raw = json.dumps(payload, separators=(",", ":"))
-        signature = hmac.new(self.api_secret.encode(), raw.encode(), hashlib.sha256).hexdigest()
-        headers = {
-            "Content-Type": "application/json",
-            "X-AUTH-APIKEY": self.api_key,
-            "X-AUTH-SIGNATURE": signature,
-        }
-        resp = await self._client.post(f"{BASE}{path}", content=raw, headers=headers)
-        return self._parse(resp, path)
+
+        async def build():
+            payload = {**(body or {}), "timestamp": int(time.time() * 1000)}
+            raw = json.dumps(payload, separators=(",", ":"))
+            signature = hmac.new(self.api_secret.encode(), raw.encode(), hashlib.sha256).hexdigest()
+            headers = {
+                "Content-Type": "application/json",
+                "X-AUTH-APIKEY": self.api_key,
+                "X-AUTH-SIGNATURE": signature,
+            }
+            return await self._client.post(f"{BASE}{path}", content=raw, headers=headers), path
+        return await self._send(build)
 
     # ----- Public market data ----------------------------------------------------
 

@@ -5,6 +5,7 @@ import hmac
 import json
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 from app.engine.coindcx import CoinDCXClient, CoinDCXError
@@ -86,6 +87,26 @@ async def test_private_signs_body(monkeypatch):
     assert kwargs["headers"]["X-AUTH-SIGNATURE"] == expected
     assert kwargs["headers"]["X-AUTH-APIKEY"] == "k"
     assert json.loads(sent_body)["timestamp"] == 1000  # seconds -> ms
+
+
+async def test_send_retries_transient_status(monkeypatch):
+    """A 503 is retried and the following success is returned."""
+    monkeypatch.setattr("app.engine.coindcx.asyncio.sleep", AsyncMock())
+    client = _client(monkeypatch)
+    client._client.get = AsyncMock(side_effect=[_resp({"e": 1}, status=503),
+                                                _resp([{"market": "BTCINR"}])])
+    assert await client.ticker("BTCINR") == {"market": "BTCINR"}
+    assert client._client.get.await_count == 2
+
+
+async def test_send_raises_after_exhausting_retries(monkeypatch):
+    """Persistent transport errors raise CoinDCXError after the retry budget."""
+    monkeypatch.setattr("app.engine.coindcx.asyncio.sleep", AsyncMock())
+    client = _client(monkeypatch)
+    client._client.get = AsyncMock(side_effect=httpx.ConnectError("boom"))
+    with pytest.raises(CoinDCXError):
+        await client.ticker("BTCINR")
+    assert client._client.get.await_count == 3
 
 
 async def test_place_limit_order_includes_price(monkeypatch):

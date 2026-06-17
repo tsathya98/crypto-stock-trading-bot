@@ -34,30 +34,39 @@ from app.strategies.base import ema, rsi
 mcp = FastMCP("coindcx")
 
 ORDER_LOG = settings.data_dir / "crypto" / "orders.json"
-_pair_cache: dict[str, str] = {}  # market symbol -> public candles pair code
+_markets: dict[str, dict] = {}  # coindcx_name (e.g. BTCINR) -> full market-detail row
 
 
-async def _pair_for(client: CoinDCXClient, market: str) -> str:
-    """Resolve a market symbol (BTCINR) to its public candles pair (I-BTC_INR).
+async def _market_row(client: CoinDCXClient, market: str) -> dict:
+    """Return the cached market-detail row for a market symbol (e.g. BTCINR).
+
+    Populates the cache from ``markets_details`` on first use, then serves it for
+    pair-code resolution and min-size checks.
 
     Args:
         client: An open CoinDCX client.
         market: Market symbol as used for orders/ticker, e.g. ``"BTCINR"``.
 
     Returns:
-        The ``pair`` code the candles endpoint expects.
+        The market-detail dict (carries ``pair``, ``min_quantity``, ``min_notional``).
 
     Raises:
         CoinDCXError: If the market is not found in the exchange's market list.
     """
-    if not _pair_cache:
+    if not _markets:
         for row in await client.markets():
-            if row.get("coindcx_name") and row.get("pair"):
-                _pair_cache[row["coindcx_name"]] = row["pair"]
-    pair = _pair_cache.get(market)
-    if pair is None:
-        raise CoinDCXError(f"unknown market {market!r} — call get_markets first")
-    return pair
+            name = row.get("coindcx_name")
+            if name:
+                _markets[name] = row
+    row = _markets.get(market)
+    if row is None:
+        raise CoinDCXError(f"unknown market {market!r} — call get_markets to list valid ones")
+    return row
+
+
+async def _pair_for(client: CoinDCXClient, market: str) -> str:
+    """Resolve a market symbol (BTCINR) to its public candles pair (I-BTC_INR)."""
+    return (await _market_row(client, market))["pair"]
 
 
 def _analyze(candles: list[dict]) -> dict:
@@ -71,7 +80,7 @@ def _analyze(candles: list[dict]) -> dict:
         reason}``. ``side`` is BUY/SELL/FLAT; ``confidence`` reflects how much
         trend and momentum agree.
     """
-    closes = [float(c["close"]) for c in candles]
+    closes = [float(c["close"]) for c in candles if float(c.get("close") or 0) > 0]
     if len(closes) < 22:
         return {"side": "FLAT", "confidence": 0.0, "reason": "insufficient history"}
     price = closes[-1]
@@ -80,7 +89,8 @@ def _analyze(candles: list[dict]) -> dict:
     mom_up = r >= 55
     mom_down = r <= 45
     # Volatility from recent candle ranges — drives the stop distance.
-    vol = sum((float(c["high"]) - float(c["low"])) / float(c["close"]) for c in candles[-14:]) / 14
+    recent = [c for c in candles[-14:] if float(c.get("close") or 0) > 0]
+    vol = sum((float(c["high"]) - float(c["low"])) / float(c["close"]) for c in recent) / len(recent)
     bull = trend_up and mom_up
     bear = (not trend_up) and mom_down
     if bull:
@@ -134,15 +144,18 @@ async def get_markets(quote: str = "") -> list[dict]:
         rows = await client.markets()
     finally:
         await client.close()
+    # CoinDCX reverses the usual convention: base_currency is the pay-with
+    # currency (INR/USDT), target_currency is the coin (BTC).
     return [
         {
             "market": r.get("coindcx_name"),
-            "base": r.get("base_currency_short_name"),
-            "quote": r.get("target_currency_short_name"),
+            "base": r.get("target_currency_short_name"),    # the coin, e.g. BTC
+            "quote": r.get("base_currency_short_name"),     # pay-with ccy, e.g. INR
             "min_quantity": r.get("min_quantity"),
+            "min_notional": r.get("min_notional"),          # min order value in quote ccy
         }
         for r in rows
-        if r.get("target_currency_short_name", "").upper() == quote
+        if r.get("base_currency_short_name", "").upper() == quote and r.get("status") == "active"
     ]
 
 
@@ -156,6 +169,7 @@ async def get_ticker(market: str) -> dict:
     Returns:
         ``{market, last_price, bid, ask, change_24h, volume}``.
     """
+    market = market.upper()
     client = CoinDCXClient()
     try:
         t = await client.ticker(market)
@@ -183,6 +197,7 @@ async def analyze(market: str, interval: str = "5m") -> dict:
         The signal dict from the analyzer (side, confidence, stop, target, ...),
         with ``market`` and ``interval`` echoed back.
     """
+    market = market.upper()
     client = CoinDCXClient()
     try:
         pair = await _pair_for(client, market)
@@ -241,11 +256,28 @@ async def place_order(
     Raises:
         CoinDCXError: If the order value exceeds the cap.
     """
-    side = side.lower()
+    side, market = side.lower(), market.upper()
+    if side not in ("buy", "sell"):
+        raise CoinDCXError(f"side must be 'buy' or 'sell', got {side!r}")
+    if quantity <= 0:
+        raise CoinDCXError("quantity must be positive")
+    if order_type not in ("market_order", "limit_order"):
+        raise CoinDCXError(f"order_type must be 'market_order' or 'limit_order', got {order_type!r}")
+    if order_type == "limit_order" and price <= 0:
+        raise CoinDCXError("a limit_order needs a positive price")
     client = CoinDCXClient()
     try:
+        row = await _market_row(client, market)
+        min_qty = float(row.get("min_quantity") or 0)
+        if min_qty and quantity < min_qty:
+            raise CoinDCXError(f"quantity {quantity} is below {market}'s minimum {min_qty}")
         ref_price = price or float((await client.ticker(market)).get("last_price", 0))
         value = quantity * ref_price
+        min_notional = float(row.get("min_notional") or 0)
+        if min_notional and value < min_notional:
+            raise CoinDCXError(
+                f"order value {value:.2f} is below {market}'s minimum notional {min_notional}"
+            )
         if value > settings.crypto_max_order_value:
             raise CoinDCXError(
                 f"order value {value:.2f} exceeds cap {settings.crypto_max_order_value:.2f} "
@@ -284,6 +316,7 @@ async def get_open_orders(market: str) -> dict:
     Returns:
         The active-orders payload from CoinDCX.
     """
+    market = market.upper()
     client = CoinDCXClient()
     try:
         return await client.active_orders(market)
