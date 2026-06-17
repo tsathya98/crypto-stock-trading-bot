@@ -18,12 +18,18 @@ from app.engine.crypto_backtest import backtest_market
 
 # Parameter grid searched on each train slice. Keep it small — a wide grid on a
 # short window overfits harder, which is the very thing walk-forward guards against.
+# ``use_macd``/``use_volume`` let the harness decide if those confirmations earn their keep.
 DEFAULT_GRID: dict[str, list] = {
-    "ema_regime": [50, 100, 150],   # regime-filter EMA period
+    "ema_regime": [50, 100],        # regime-filter EMA period
     "rsi_buy": [50, 55, 60],        # momentum gate
-    "atr_trail_mult": [2.0, 3.0, 4.0],
+    "atr_trail_mult": [2.0, 3.0],
     "min_confidence": [0.5, 0.6],
+    "use_macd": [False, True],      # require MACD line > signal line
+    "use_volume": [False, True],    # require above-average volume
 }
+
+# Which grid keys are signal-shape params (passed to analyze_candles) vs execution params.
+_SIGNAL_KEYS = {"ema_regime", "rsi_buy", "use_macd", "use_volume"}
 
 
 def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float, warmup: int) -> dict:
@@ -31,7 +37,7 @@ def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float, wa
 
     Args:
         candles: Candle slice to replay.
-        combo: One grid point (``ema_regime``/``rsi_buy``/``atr_trail_mult``/``min_confidence``).
+        combo: One grid point (signal keys + ``atr_trail_mult``/``min_confidence``).
         fee_pct: Per-side fee %.
         start_cash: Starting cash for the slice.
         warmup: Bars to skip before trading.
@@ -41,7 +47,7 @@ def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float, wa
     """
     return backtest_market(
         candles,
-        params={"ema_regime": combo["ema_regime"], "rsi_buy": combo["rsi_buy"]},
+        params={k: combo[k] for k in combo if k in _SIGNAL_KEYS},
         atr_trail_mult=combo["atr_trail_mult"],
         min_confidence=combo["min_confidence"],
         fee_pct=fee_pct,

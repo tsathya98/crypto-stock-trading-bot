@@ -46,6 +46,30 @@ async def _signal_for(client: CoinDCXClient, sem: asyncio.Semaphore, market: str
     return sig
 
 
+async def liquid_markets(client: CoinDCXClient, *, quote: str = "INR", n: int = 20) -> list[tuple[str, str]]:
+    """Return the ``n`` most-liquid ``(market, pair)`` pairs for a quote currency.
+
+    Liquidity = 24h base volume × last price (quote-currency turnover), from one
+    all-markets ticker call. Shared by the scanner and the walk-forward runner so
+    "the universe" is defined one way.
+
+    Args:
+        client: An open CoinDCX client.
+        quote: Quote currency; markets matched by ``coindcx_name`` suffix.
+        n: How many of the most-liquid markets to return.
+
+    Returns:
+        ``[(market, pair), ...]`` ordered most-liquid first.
+    """
+    pairs = {r["coindcx_name"]: r["pair"]
+             for r in await client.markets()
+             if r.get("coindcx_name", "").endswith(quote) and r.get("pair")}
+    volume = {t["market"]: float(t.get("volume", 0) or 0) * float(t.get("last_price", 0) or 0)
+              for t in await client.ticker()}
+    ranked = sorted(pairs, key=lambda m: volume.get(m, 0.0), reverse=True)[:n]
+    return [(m, pairs[m]) for m in ranked]
+
+
 async def scan_markets(
     client: CoinDCXClient,
     *,
@@ -73,16 +97,10 @@ async def scan_markets(
         Up to ``top_n`` signal dicts (each tagged with ``market``), sorted
         best-first: BUY-eligible by confidence, then everything else by confidence.
     """
-    pairs = {r["coindcx_name"]: r["pair"]
-             for r in await client.markets()
-             if r.get("coindcx_name", "").endswith(quote) and r.get("pair")}
-    volume = {t["market"]: float(t.get("volume", 0) or 0) * float(t.get("last_price", 0) or 0)
-              for t in await client.ticker()}
-    ranked = sorted(pairs, key=lambda m: volume.get(m, 0.0), reverse=True)[:universe]
-
+    ranked = await liquid_markets(client, quote=quote, n=universe)
     sem = asyncio.Semaphore(_SCAN_CONCURRENCY)
     results = await asyncio.gather(
-        *(_signal_for(client, sem, m, pairs[m], interval, limit) for m in ranked)
+        *(_signal_for(client, sem, m, pair, interval, limit) for m, pair in ranked)
     )
     signals = [s for s in results if s and s.get("side")]
     signals.sort(

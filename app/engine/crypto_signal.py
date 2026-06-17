@@ -25,6 +25,48 @@ def ema(values: list[float], period: int) -> float:
     return avg
 
 
+def ema_series(values: list[float], period: int) -> list[float]:
+    """Full EMA series, one value per step from index ``period - 1`` onward.
+
+    Args:
+        values: Price series, oldest first; needs at least ``period`` items.
+        period: EMA lookback period.
+
+    Returns:
+        The EMA at each step (length ``len(values) - period + 1``), oldest first.
+    """
+    k = 2.0 / (period + 1)
+    avg = sum(values[:period]) / period
+    out = [avg]
+    for value in values[period:]:
+        avg = value * k + avg * (1 - k)
+        out.append(avg)
+    return out
+
+
+def macd(values: list[float], fast: int = 12, slow: int = 26, signal: int = 9) -> tuple[float, float]:
+    """MACD line and signal line at the end of a series (oldest first).
+
+    MACD line = EMA(fast) − EMA(slow); signal line = EMA(MACD line, ``signal``).
+    Computed in O(n) via ``ema_series`` so it's cheap inside a backtest replay.
+
+    Args:
+        values: Close-price series, oldest first.
+        fast: Fast EMA period.
+        slow: Slow EMA period.
+        signal: Signal-line EMA period.
+
+    Returns:
+        ``(macd_line, signal_line)``; ``(0.0, 0.0)`` on insufficient history.
+    """
+    if len(values) < slow + signal:
+        return 0.0, 0.0
+    fast_s, slow_s = ema_series(values, fast), ema_series(values, slow)
+    offset = slow - fast  # align the fast series to the slow series' start index
+    line = [fast_s[i + offset] - slow_s[i] for i in range(len(slow_s))]
+    return line[-1], ema_series(line, signal)[-1]
+
+
 def rsi(values: list[float], period: int = 14) -> float:
     """Wilder-smoothed Relative Strength Index of a price series (oldest first).
 
@@ -73,6 +115,8 @@ SIGNAL_DEFAULTS = {
     "ema_fast": 9, "ema_slow": 21, "ema_regime": 50,   # trend / regime EMA periods
     "rsi_period": 14, "rsi_buy": 55, "rsi_sell": 45,   # momentum gate thresholds
     "atr_period": 14, "atr_stop_mult": 1.5, "atr_target_mult": 2.25,
+    "macd_fast": 12, "macd_slow": 26, "macd_signal": 9, "use_macd": False,  # MACD line > signal confirms a BUY
+    "vol_period": 20, "use_volume": False,             # last volume above its average confirms a BUY
 }
 
 
@@ -107,7 +151,15 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
     atr_val = atr(candles, p["atr_period"]) or price * 0.01  # absolute price units; small fallback
     trend_up = ema_fast > ema_slow
     regime_up = price > ema_regime     # higher-timeframe trend filter
-    bull = regime_up and trend_up and r >= p["rsi_buy"]
+    confirms = True                    # optional MACD / volume confirmation on the long side
+    if p["use_macd"]:
+        macd_line, macd_sig = macd(closes, p["macd_fast"], p["macd_slow"], p["macd_signal"])
+        confirms = confirms and macd_line > macd_sig
+    if p["use_volume"]:
+        vols = [float(c.get("volume") or 0) for c in candles]
+        if len(vols) > p["vol_period"]:
+            confirms = confirms and vols[-1] >= sum(vols[-p["vol_period"] - 1:-1]) / p["vol_period"]
+    bull = regime_up and trend_up and r >= p["rsi_buy"] and confirms
     bear = (not trend_up) and r <= p["rsi_sell"]  # informational only — spot is long-only
     if bull:
         side, conf = "BUY", min(1.0, 0.4 + (r - p["rsi_buy"]) / 90 + abs(ema_fast - ema_slow) / price)
