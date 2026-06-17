@@ -1,9 +1,12 @@
 # Secrets - never commit
 .env
 
-# Data artifacts — anchored to the repo root ONLY. An unanchored "data/" also
-# ignores the app/data/ source package and tests/data/ (this bit us once).
+# Data artifacts — anchored to the repo root ONLY.
 /data/
+
+# Agent runtime memory/logs (the brain's journal + raw run output)
+/agent/JOURNAL.md
+/agent/runs.log
 
 # Python
 .venv/
@@ -16,12 +19,6 @@ __pycache__/
 htmlcov/
 .mypy_cache/
 .ruff_cache/
-
-# Frontend (Node/Vite)
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
-npm-debug.log*
 
 # Editor / OS
 .vscode/

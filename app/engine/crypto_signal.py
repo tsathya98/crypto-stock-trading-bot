@@ -3,12 +3,49 @@
 A pure function over candle dicts (oldest first), so the same candles always
 yield the same signal — unit-tested and backtestable, with no LLM in the loop.
 Shared by the MCP ``analyze`` tool and the autonomous loop so both read the
-market the exact same way. Reuses ``ema``/``rsi`` from ``strategies.base`` —
-widening the "eyes" (MACD, Bollinger, volume) means extending this, not adding
-a chart scraper.
+market the exact same way. Widening the "eyes" (MACD, Bollinger, volume) means
+extending this, not adding a chart scraper.
 """
 
-from app.strategies.base import ema, rsi
+
+def ema(values: list[float], period: int) -> float:
+    """Exponential moving average at the end of a series (oldest first).
+
+    Args:
+        values: Price series, oldest first; needs at least ``period`` items.
+        period: EMA lookback period.
+
+    Returns:
+        The EMA value at the end of the series.
+    """
+    k = 2.0 / (period + 1)
+    avg = sum(values[:period]) / period
+    for value in values[period:]:
+        avg = value * k + avg * (1 - k)
+    return avg
+
+
+def rsi(values: list[float], period: int = 14) -> float:
+    """Wilder-smoothed Relative Strength Index of a price series (oldest first).
+
+    Args:
+        values: Close-price series, oldest first; needs at least ``period + 1``.
+        period: RSI lookback period.
+
+    Returns:
+        RSI in [0, 100]; 50.0 (neutral) on insufficient history.
+    """
+    if len(values) < period + 1:
+        return 50.0
+    gains, losses = 0.0, 0.0
+    for prev, cur in zip(values[-period - 1 : -1], values[-period:]):
+        change = cur - prev
+        gains += max(change, 0.0)
+        losses += max(-change, 0.0)
+    if losses == 0:
+        return 100.0
+    rs = (gains / period) / (losses / period)
+    return 100.0 - 100.0 / (1.0 + rs)
 
 
 def analyze_candles(candles: list[dict]) -> dict:
