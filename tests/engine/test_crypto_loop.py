@@ -42,6 +42,7 @@ def env(monkeypatch, tmp_path):
         monkeypatch.setattr(mod, "crypto_atr_trail_mult", 3.0)
         monkeypatch.setattr(mod, "crypto_max_drawdown_pct", 10.0)
         monkeypatch.setattr(mod, "crypto_candle_interval", "5m")
+        monkeypatch.setattr(mod, "crypto_scan_enabled", False)  # these tests exercise the watchlist path
 
 
 async def test_tick_enters_on_buy_signal(env, monkeypatch):

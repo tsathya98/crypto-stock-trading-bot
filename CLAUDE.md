@@ -46,7 +46,8 @@ uv run python scripts/run_crypto_agent.py   # deterministic loop (pure EMA/RSI, 
 uv run python scripts/run_claude_agent.py   # Claude-Code brain (Opus 4.8 + WebSearch over the MCP)
 
 uv run python scripts/run_dashboard.py      # local dashboard → http://127.0.0.1:8787 (add --narrate for the LLM summary)
-uv run python scripts/run_crypto_backtest.py # backtest the signal on real history vs buy-and-hold (net of fees)
+uv run python scripts/run_crypto_backtest.py # single backtest on real history vs buy-and-hold (net of fees)
+uv run python scripts/run_walkforward.py     # WALK-FORWARD: optimise in-sample, score out-of-sample (the honest gate)
 
 # Tests
 uv run pytest                                            # full suite (crypto-only)
@@ -134,8 +135,27 @@ going live. **After the C3 regime filter (2026-06-17) the signal beats buy-and-h
 BTC/ETH/SOL with much lower drawdown, but is still net-negative in the bear test window — it
 sits out downtrends (correct for long-only spot) rather than profiting. Keep on paper.**
 
+### Market scanner (`crypto_scanner.scan_markets`) — "why only three coins?"
+Replaces the fixed watchlist with a market-wide scan: **one** all-tickers call ranks every
+spot pair in the quote currency by 24h liquidity, the most-liquid `crypto_scan_universe`
+markets are read through `analyze_candles` concurrently (bounded by a semaphore), and the
+results come back best-first (BUY-eligible by confidence, then the rest). Brain A builds its
+trading universe from this each tick when `crypto_scan_enabled` (default on); the MCP `scan`
+tool exposes the same to Brain B. Network-bounded: 1 markets + 1 ticker + ≤ universe candle
+calls, and a market that errors is skipped (resilient).
+
+### Walk-forward (`crypto_walkforward.walk_forward`, `scripts/run_walkforward.py`) — the honest gate
+A single backtest over one year is trivial to overfit (tune until that year is green). Walk-forward
+rolls a window across history: grid-search the signal params on an in-sample *train* slice, then
+score the chosen params on the next, **unseen** *test* slice, and step forward — stitching the
+out-of-sample test returns together. To enable the grid search, `analyze_candles` takes an optional
+`params` override (`SIGNAL_DEFAULTS`: ema periods, `rsi_buy`, atr mults), threaded through
+`backtest_market(params=...)`. **Verdict (2026-06-17): even re-optimised, no consistent
+out-of-sample edge** — on 4h, 2/3 coins lose money out-of-sample and the one "win" is a single
+outlier window; on daily it only beats B&H by sitting out the crash. Keep on paper.
+
 ### Signal logic (`crypto_signal.analyze_candles`) — deterministic, regime-filtered EMA/RSI
-Pure function over candle dicts (oldest first); needs ≥ 50 candles (for the EMA50 regime).
+Pure function over candle dicts (oldest first); needs ≥ its regime-EMA period of candles.
 `ema`/`rsi`/`atr` are defined in this module. **Three gates must all agree to go long** (the
 regime gate is the C3 fix that made it beat buy-and-hold):
 - **Regime** — price > EMA50 (only trade with the higher-timeframe trend);

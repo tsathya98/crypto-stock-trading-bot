@@ -50,13 +50,18 @@ class Settings(BaseSettings):
     # Deterministic (no LLM): each tick scans the watchlist, enters BUY signals,
     # and manages trailing-stop / target / kill-switch exits. Honours dry-run +
     # the value cap, so it is paper-safe until crypto_dry_run is flipped off.
-    crypto_watchlist: str = "BTCINR,ETHINR,SOLINR"  # comma-separated markets to scan
+    crypto_watchlist: str = "BTCINR,ETHINR,SOLINR"  # fallback markets when scanning is off
     crypto_loop_interval: float = 300.0             # seconds between ticks (5 min)
-    crypto_candle_interval: str = "5m"              # candle size the signal reads
+    crypto_candle_interval: str = "1h"              # candle size the signal reads
     crypto_min_confidence: float = 0.6              # only act on signals at/above this
     crypto_max_positions: int = 2                   # max concurrent open positions
     crypto_atr_trail_mult: float = 3.0              # trailing stop = high-water − N·ATR (lets winners run)
     crypto_max_drawdown_pct: float = 10.0           # kill switch: halt+flatten if equity drops this % from peak
+    # Market scanner — instead of the fixed 3-coin watchlist, rank the whole quote
+    # universe by 24h liquidity and read the most-liquid slice through the signal.
+    crypto_scan_enabled: bool = True                # scan the market each tick (vs the fixed watchlist)
+    crypto_scan_universe: int = 20                  # most-liquid markets read per scan (bounds API load)
+    crypto_scan_top_n: int = 8                      # candidates kept/shown per scan
 
 
 settings = Settings()

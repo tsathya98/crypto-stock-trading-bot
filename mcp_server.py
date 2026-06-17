@@ -27,6 +27,7 @@ from mcp.server.fastmcp import FastMCP
 from app.config.settings import settings
 from app.engine.coindcx import CoinDCXClient
 from app.engine.crypto_book import load_book, mark
+from app.engine.crypto_scanner import scan_markets
 from app.engine.crypto_signal import analyze_candles
 from app.engine.crypto_trader import ORDER_LOG, execute_order, pair_for
 
@@ -92,12 +93,12 @@ async def get_ticker(market: str) -> dict:
 
 
 @mcp.tool()
-async def analyze(market: str, interval: str = "5m") -> dict:
+async def analyze(market: str, interval: str = "1h") -> dict:
     """Read a market and return a fused EMA/RSI signal with stop and target.
 
     Args:
         market: Market symbol, e.g. ``"BTCINR"``.
-        interval: Candle interval (1m/5m/15m/1h/1d). Default 5m.
+        interval: Candle interval (1m/5m/15m/1h/1d). Default 1h.
 
     Returns:
         The signal dict (side, confidence, stop, target, ...) with ``market``
@@ -111,6 +112,35 @@ async def analyze(market: str, interval: str = "5m") -> dict:
     finally:
         await client.close()
     return {"market": market, "interval": interval, **analyze_candles(candles)}
+
+
+@mcp.tool()
+async def scan(quote: str = "", interval: str = "1h", top_n: int = 8) -> list[dict]:
+    """Scan the whole quote-currency market and rank it by signal strength.
+
+    Ranks every spot pair in the quote currency by 24h liquidity, reads the most
+    liquid slice through the EMA/RSI signal, and returns them best-first (BUY
+    candidates by confidence, then the rest) — so you can decide what to trade
+    across the market instead of a fixed watchlist.
+
+    Args:
+        quote: Quote currency, e.g. ``"INR"`` or ``"USDT"``. Empty = ``crypto_quote``.
+        interval: Candle interval for the signal read. Default 1h.
+        top_n: Number of ranked candidates to return.
+
+    Returns:
+        Up to ``top_n`` signal dicts (each with ``market``, side, confidence,
+        stop, target, ...), sorted best-first.
+    """
+    client = CoinDCXClient()
+    try:
+        return await scan_markets(
+            client, quote=(quote or settings.crypto_quote).upper(), interval=interval,
+            universe=settings.crypto_scan_universe, top_n=top_n,
+            min_confidence=settings.crypto_min_confidence,
+        )
+    finally:
+        await client.close()
 
 
 @mcp.tool()

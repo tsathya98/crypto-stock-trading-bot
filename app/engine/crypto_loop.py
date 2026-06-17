@@ -8,7 +8,8 @@ bot trades unattended on an always-on machine. Each ``tick``:
      under the high-water mark and fire a market sell on a stop or target hit.
   2. **Kill switch** — mark equity; if it has dropped ``crypto_max_drawdown_pct``
      from its peak, flatten everything and halt for safety.
-  3. **Enter** — scan the watchlist; on a BUY signal at/above
+  3. **Enter** — scan the whole quote-currency market by liquidity (or the fixed
+     watchlist if ``crypto_scan_enabled`` is off); on a BUY signal at/above
      ``crypto_min_confidence`` with a free slot and cash, buy up to the per-order
      budget and record the stop/target plan.
 
@@ -28,6 +29,7 @@ import time
 from app.config.settings import settings
 from app.engine.coindcx import CoinDCXClient, CoinDCXError
 from app.engine import crypto_book
+from app.engine.crypto_scanner import scan_markets
 from app.engine.crypto_signal import analyze_candles
 from app.engine.crypto_trader import execute_order, pair_for
 
@@ -123,16 +125,24 @@ async def tick(client: CoinDCXClient) -> dict:
         actions.append({"action": "halt", "drawdown": round(drawdown, 2)})
         book = crypto_book.load_book()
 
-    # 3) Read the whole watchlist (every tick, for observability), persist the snapshot.
-    watchlist = [m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()]
+    # 3) Pick the universe — scan the whole market by liquidity (or the fixed
+    #    watchlist if scanning is off), read each through the signal, persist the snapshot.
     signals: dict[str, dict] = {}
-    for market in watchlist:
-        try:
-            candles = await client.candles(await pair_for(client, market),
-                                           interval=settings.crypto_candle_interval, limit=120)
-            signals[market] = analyze_candles(candles)
-        except CoinDCXError:
-            continue
+    if settings.crypto_scan_enabled:
+        for sig in await scan_markets(client, quote=settings.crypto_quote,
+                                      interval=settings.crypto_candle_interval,
+                                      universe=settings.crypto_scan_universe,
+                                      top_n=settings.crypto_scan_top_n,
+                                      min_confidence=settings.crypto_min_confidence):
+            signals[sig["market"]] = sig
+    else:
+        for market in [m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()]:
+            try:
+                candles = await client.candles(await pair_for(client, market),
+                                               interval=settings.crypto_candle_interval, limit=120)
+                signals[market] = analyze_candles(candles)
+            except CoinDCXError:
+                continue
     SIGNALS_PATH.parent.mkdir(parents=True, exist_ok=True)
     SIGNALS_PATH.write_text(json.dumps({"ts": int(time.time() * 1000), "signals": signals}, indent=2))
 
@@ -183,8 +193,9 @@ async def run_loop() -> None:
     closed.
     """
     mode = "DRY-RUN (paper)" if settings.crypto_dry_run else "LIVE (real money)"
-    print(f"[crypto-loop] starting — {mode}, every {settings.crypto_loop_interval:.0f}s, "
-          f"watchlist {settings.crypto_watchlist}", flush=True)
+    universe = (f"scan top {settings.crypto_scan_top_n}/{settings.crypto_scan_universe} liquid {settings.crypto_quote}"
+                if settings.crypto_scan_enabled else f"watchlist {settings.crypto_watchlist}")
+    print(f"[crypto-loop] starting — {mode}, every {settings.crypto_loop_interval:.0f}s, {universe}", flush=True)
     while True:
         client = CoinDCXClient()
         try:

@@ -22,9 +22,11 @@ memory between cycles — treat the journal as your running mind.
 5. Every order goes through the `place_order` MCP tool — never any other path.
 
 ## Your tools
-- **MCP `coindcx`** — `get_markets`, `get_ticker`, `analyze` (EMA/RSI signal + stop/target),
-  `get_balance`, `get_positions` (paper book: equity, PnL, open positions), `place_order`
-  (dry-run, capped, audited), `get_open_orders`, `cancel_order`, `trade_log`.
+- **MCP `coindcx`** — `scan` (rank the **whole INR market** by liquidity + EMA/RSI signal,
+  best-first — start here to decide what to look at), `analyze` (full signal + stop/target for
+  one market), `get_markets`, `get_ticker`, `get_balance`, `get_positions` (paper book: equity,
+  PnL, open positions), `place_order` (dry-run, capped, audited), `get_open_orders`,
+  `cancel_order`, `trade_log`.
 - **WebSearch** — for fresh news / sentiment on a coin before you act ("search what to invest").
 - **File tools** — to read and append to `agent/JOURNAL.md`.
 
@@ -34,11 +36,11 @@ memory between cycles — treat the journal as your running mind.
 3. **Manage what you hold.** For each open position: `analyze` it + check price via
    `get_ticker`. If the thesis is broken or it hit your stop/target, **close it** with a
    `sell` (the deterministic trailing stop is OFF when you are the brain — exits are your job).
-4. **Hunt (only if a slot is free and rule 4 allows).** For each coin in the watchlist
-   (default BTCINR, ETHINR, SOLINR — or widen via `get_markets`): `analyze` it, and
-   **WebSearch its latest news/sentiment**. Open a `buy` (≤ ₹500) only when the technical
-   signal is BUY with decent confidence **and** news isn't actively bad. Size so
-   `quantity × price ≤ 500`.
+4. **Hunt (only if a slot is free and rule 4 allows).** Call `scan` to rank the whole INR
+   market — don't restrict yourself to three coins. For the top BUY candidates it returns,
+   **WebSearch the latest news/sentiment** and optionally `analyze` for detail. Open a `buy`
+   (≤ ₹500) only when the technical signal is BUY with decent confidence **and** news isn't
+   actively bad. Size so `quantity × price ≤ 500`.
 5. **Journal.** Append one dated entry to `agent/JOURNAL.md`: the time, equity, what you
    saw per coin (signal + news gist), every action with its reason, and the resulting open
    positions. Keep it tight — this is what the human reads to watch you.

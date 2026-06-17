@@ -1,0 +1,125 @@
+"""Walk-forward analysis — the honest version of "simulate our logic over history".
+
+A single backtest over one year is easy to fool yourself with: tune the knobs
+until that one year looks green and you've just memorised the past (overfitting).
+Walk-forward fixes that. It rolls a window across the series: **optimise** the
+signal parameters on an in-sample *train* slice, then **evaluate the chosen
+parameters on the next, unseen *test* slice**, and step forward. Stitching the
+out-of-sample test slices together gives a realistic estimate of what re-tuning
++ trading forward would actually have earned — the only backtest that licenses
+real money.
+
+Pure and deterministic (no network): hand it candles, get out-of-sample metrics.
+"""
+
+from itertools import product
+
+from app.engine.crypto_backtest import backtest_market
+
+# Parameter grid searched on each train slice. Keep it small — a wide grid on a
+# short window overfits harder, which is the very thing walk-forward guards against.
+DEFAULT_GRID: dict[str, list] = {
+    "ema_regime": [50, 100, 150],   # regime-filter EMA period
+    "rsi_buy": [50, 55, 60],        # momentum gate
+    "atr_trail_mult": [2.0, 3.0, 4.0],
+    "min_confidence": [0.5, 0.6],
+}
+
+
+def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float, warmup: int) -> dict:
+    """Backtest one parameter combo, splitting signal params from execution params.
+
+    Args:
+        candles: Candle slice to replay.
+        combo: One grid point (``ema_regime``/``rsi_buy``/``atr_trail_mult``/``min_confidence``).
+        fee_pct: Per-side fee %.
+        start_cash: Starting cash for the slice.
+        warmup: Bars to skip before trading.
+
+    Returns:
+        The ``backtest_market`` metrics dict for this combo.
+    """
+    return backtest_market(
+        candles,
+        params={"ema_regime": combo["ema_regime"], "rsi_buy": combo["rsi_buy"]},
+        atr_trail_mult=combo["atr_trail_mult"],
+        min_confidence=combo["min_confidence"],
+        fee_pct=fee_pct,
+        start_cash=start_cash,
+        warmup=warmup,
+    )
+
+
+def walk_forward(
+    candles: list[dict],
+    *,
+    grid: dict[str, list] | None = None,
+    train: int = 300,
+    test: int = 90,
+    step: int | None = None,
+    fee_pct: float = 0.5,
+    start_cash: float = 1000.0,
+) -> dict:
+    """Roll a train→test window across candles, optimising in-sample and scoring out-of-sample.
+
+    Each window: grid-search ``grid`` on the train slice (objective = in-sample
+    return), take the best combo, and apply it to the following ``test`` bars
+    (warmed up with the preceding bars so indicators are valid from bar one). The
+    out-of-sample test returns are **compounded** across windows; buy-and-hold is
+    compounded over the same test spans for an apples-to-apples benchmark.
+
+    Args:
+        candles: OHLCV dicts, oldest first.
+        grid: Parameter grid (defaults to ``DEFAULT_GRID``).
+        train: In-sample bars per window.
+        test: Out-of-sample bars per window (also the default roll step).
+        step: Bars to advance each window (defaults to ``test``, i.e. non-overlapping OOS).
+        fee_pct: Per-side fee %.
+        start_cash: Notional starting cash per slice (returns are scale-free).
+
+    Returns:
+        ``{n_windows, oos_return_pct, oos_buy_hold_pct, oos_trades, oos_win_rate,
+        beats_buy_hold, windows}`` where ``windows`` lists each window's chosen
+        params, in-sample return, and out-of-sample return vs buy-and-hold.
+    """
+    grid = grid or DEFAULT_GRID
+    combos = [dict(zip(grid, vals)) for vals in product(*grid.values())]
+    step = step or test
+    warmup = max(grid["ema_regime"]) + 1  # enough history for the deepest regime EMA
+
+    windows: list[dict] = []
+    eq_mult, bh_mult, oos_trades, oos_wins = 1.0, 1.0, 0, 0
+    start = 0
+    while start + train + test <= len(candles):
+        train_slice = candles[start : start + train]
+        best_combo, best_m = max(
+            ((c, _run(train_slice, c, fee_pct, start_cash, warmup)) for c in combos),
+            key=lambda cm: cm[1]["return_pct"],
+        )
+        test_slice = candles[start + train - warmup : start + train + test]  # warmup prefix + test bars
+        tm = _run(test_slice, best_combo, fee_pct, start_cash, warmup)
+        eq_mult *= 1 + tm["return_pct"] / 100
+        bh_mult *= 1 + tm["buy_hold_pct"] / 100
+        oos_trades += tm["trades"]
+        oos_wins += tm["wins"]
+        windows.append({
+            "start": start,
+            "params": best_combo,
+            "train_return_pct": best_m["return_pct"],
+            "test_return_pct": tm["return_pct"],
+            "test_buy_hold_pct": tm["buy_hold_pct"],
+            "test_trades": tm["trades"],
+        })
+        start += step
+
+    oos_return = (eq_mult - 1) * 100
+    oos_bh = (bh_mult - 1) * 100
+    return {
+        "n_windows": len(windows),
+        "oos_return_pct": round(oos_return, 2),
+        "oos_buy_hold_pct": round(oos_bh, 2),
+        "oos_trades": oos_trades,
+        "oos_win_rate": round(oos_wins / oos_trades * 100, 1) if oos_trades else 0.0,
+        "beats_buy_hold": oos_return > oos_bh,
+        "windows": windows,
+    }

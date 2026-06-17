@@ -22,6 +22,7 @@ def backtest_market(
     min_confidence: float = 0.6,
     start_cash: float = 1000.0,
     warmup: int = 50,
+    params: dict | None = None,
 ) -> dict:
     """Replay one market's candles through the signal with realistic exits and fees.
 
@@ -37,7 +38,9 @@ def backtest_market(
         atr_trail_mult: Trailing stop distance in ATRs below the high-water mark.
         min_confidence: Minimum signal confidence to act on a BUY.
         start_cash: Starting quote-currency cash.
-        warmup: Bars to skip before trading (the signal needs ≥ 50 for the EMA50).
+        warmup: Bars to skip before trading (the signal needs ≥ its regime EMA period).
+        params: Optional signal-parameter overrides passed to ``analyze_candles``
+            (used by the walk-forward optimiser).
 
     Returns:
         ``{bars, trades, wins, win_rate, net_pnl, return_pct, buy_hold_pct,
@@ -63,7 +66,7 @@ def backtest_market(
                                    "net_pnl": round(cash - pos["cost"], 2)})
                     pos = None
             if not pos:
-                sig = analyze_candles(candles[:i + 1])
+                sig = analyze_candles(candles[:i + 1], params)
                 if sig["side"] == "BUY" and sig["confidence"] >= min_confidence:
                     qty = (cash - cash * fee_pct / 100) / price
                     pos = {"entry": price, "qty": qty, "cost": cash, "stop": sig["stop"],

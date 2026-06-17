@@ -67,53 +67,67 @@ def atr(candles: list[dict], period: int = 14) -> float:
     return sum(trs) / period
 
 
-def analyze_candles(candles: list[dict]) -> dict:
-    """Fuse trend (EMA 9/21) and momentum (RSI 14) into a directional signal.
+# Tunable signal parameters — defaults reproduce the live signal exactly. The
+# walk-forward optimiser grid-searches a subset of these; the live loop uses defaults.
+SIGNAL_DEFAULTS = {
+    "ema_fast": 9, "ema_slow": 21, "ema_regime": 50,   # trend / regime EMA periods
+    "rsi_period": 14, "rsi_buy": 55, "rsi_sell": 45,   # momentum gate thresholds
+    "atr_period": 14, "atr_stop_mult": 1.5, "atr_target_mult": 2.25,
+}
+
+
+def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
+    """Fuse trend (fast/slow EMA) and momentum (RSI) into a directional signal.
 
     Three gates must agree to go long (the regime filter is what the first
     version lacked — it kept buying into downtrends and lost to buy-and-hold):
-      1. **Regime** — price above the EMA50 (only trade with the higher trend).
-      2. **Trend** — EMA9 above EMA21.
-      3. **Momentum** — RSI(14) ≥ 55.
+      1. **Regime** — price above the regime EMA (only trade with the higher trend).
+      2. **Trend** — fast EMA above slow EMA.
+      3. **Momentum** — RSI ≥ ``rsi_buy``.
     Stops/targets are **ATR-based** (volatility-aware), not raw candle range.
 
     Args:
-        candles: OHLCV dicts, oldest first (>= 50 needed for the EMA50 regime).
+        candles: OHLCV dicts, oldest first (>= ``ema_regime`` needed for the regime EMA).
+        params: Optional overrides for ``SIGNAL_DEFAULTS`` (used by the walk-forward
+            optimiser); ``None`` uses the live defaults.
 
     Returns:
         ``{price, ema9, ema21, ema50, rsi, atr, side, confidence, stop, target,
-        reason}``. ``side`` is BUY/SELL/FLAT; ``confidence`` reflects how much the
-        gates agree. On thin history, ``{side: FLAT, ...}``.
+        reason}`` — the ``ema9/ema21/ema50`` keys carry the fast/slow/regime EMA
+        values (kept for the dashboard). ``side`` is BUY/SELL/FLAT; ``confidence``
+        reflects how much the gates agree. On thin history, ``{side: FLAT, ...}``.
     """
+    p = SIGNAL_DEFAULTS if params is None else {**SIGNAL_DEFAULTS, **params}
     closes = [float(c["close"]) for c in candles if float(c.get("close") or 0) > 0]
-    if len(closes) < 50:
+    if len(closes) < p["ema_regime"]:
         return {"side": "FLAT", "confidence": 0.0, "reason": "insufficient history"}
     price = closes[-1]
-    ema9, ema21, ema50, r = ema(closes, 9), ema(closes, 21), ema(closes, 50), rsi(closes, 14)
-    atr_val = atr(candles, 14) or price * 0.01  # absolute price units; small fallback
-    trend_up = ema9 > ema21
-    regime_up = price > ema50          # higher-timeframe trend filter
-    bull = regime_up and trend_up and r >= 55
-    bear = (not trend_up) and r <= 45  # informational only — spot is long-only
+    ema_fast, ema_slow = ema(closes, p["ema_fast"]), ema(closes, p["ema_slow"])
+    ema_regime, r = ema(closes, p["ema_regime"]), rsi(closes, p["rsi_period"])
+    atr_val = atr(candles, p["atr_period"]) or price * 0.01  # absolute price units; small fallback
+    trend_up = ema_fast > ema_slow
+    regime_up = price > ema_regime     # higher-timeframe trend filter
+    bull = regime_up and trend_up and r >= p["rsi_buy"]
+    bear = (not trend_up) and r <= p["rsi_sell"]  # informational only — spot is long-only
     if bull:
-        side, conf = "BUY", min(1.0, 0.4 + (r - 55) / 90 + abs(ema9 - ema21) / price)
-        stop, target = price - 1.5 * atr_val, price + 2.25 * atr_val   # R:R ≈ 1.5
+        side, conf = "BUY", min(1.0, 0.4 + (r - p["rsi_buy"]) / 90 + abs(ema_fast - ema_slow) / price)
+        stop, target = price - p["atr_stop_mult"] * atr_val, price + p["atr_target_mult"] * atr_val
     elif bear:
-        side, conf = "SELL", min(1.0, 0.4 + (45 - r) / 90 + abs(ema9 - ema21) / price)
-        stop, target = price + 1.5 * atr_val, price - 2.25 * atr_val
+        side, conf = "SELL", min(1.0, 0.4 + (p["rsi_sell"] - r) / 90 + abs(ema_fast - ema_slow) / price)
+        stop, target = price + p["atr_stop_mult"] * atr_val, price - p["atr_target_mult"] * atr_val
     else:
         side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
     return {
         "price": round(price, 4),
-        "ema9": round(ema9, 4),
-        "ema21": round(ema21, 4),
-        "ema50": round(ema50, 4),
+        "ema9": round(ema_fast, 4),
+        "ema21": round(ema_slow, 4),
+        "ema50": round(ema_regime, 4),
         "rsi": round(r, 1),
         "atr": round(atr_val, 4),
         "side": side,
         "confidence": round(conf, 2),
         "stop": round(stop, 4),
         "target": round(target, 4),
-        "reason": f"{'above' if regime_up else 'below'} EMA50, "
-                  f"EMA9 {'>' if trend_up else '<='} EMA21, RSI {r:.0f}",
+        "reason": f"{'above' if regime_up else 'below'} EMA{p['ema_regime']}, "
+                  f"EMA{p['ema_fast']} {'>' if trend_up else '<='} EMA{p['ema_slow']}, RSI {r:.0f}",
     }

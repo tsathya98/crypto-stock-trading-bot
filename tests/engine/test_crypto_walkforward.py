@@ -1,0 +1,26 @@
+"""Tests for app/engine/crypto_walkforward.py — rolling in-sample/out-of-sample analysis."""
+
+from app.engine import crypto_walkforward
+
+_GRID = {"ema_regime": [20], "rsi_buy": [55], "atr_trail_mult": [3.0], "min_confidence": [0.5]}
+
+
+def _candles(closes):
+    """Build OHLCV candle dicts from a close-price series."""
+    return [{"open": c, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": 1, "time": i}
+            for i, c in enumerate(closes)]
+
+
+def test_walk_forward_returns_out_of_sample_metrics():
+    """A multi-window series yields stitched OOS metrics and a per-window param log."""
+    candles = _candles([100.0 + i for i in range(80)] + [180.0 - i for i in range(80)])  # up then down
+    wf = crypto_walkforward.walk_forward(candles, grid=_GRID, train=60, test=20)
+    assert wf["n_windows"] >= 1
+    assert {"oos_return_pct", "oos_buy_hold_pct", "beats_buy_hold", "oos_win_rate"} <= wf.keys()
+    assert all("params" in w and "test_return_pct" in w for w in wf["windows"])
+
+
+def test_walk_forward_no_windows_when_series_too_short():
+    """Fewer bars than train+test produces zero windows rather than erroring."""
+    wf = crypto_walkforward.walk_forward(_candles([100.0] * 30), grid=_GRID, train=60, test=20)
+    assert wf["n_windows"] == 0 and wf["windows"] == []
