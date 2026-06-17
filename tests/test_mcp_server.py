@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import mcp_server
+from app.engine import crypto_book
 from app.engine.coindcx import CoinDCXError
 
 
@@ -47,6 +48,8 @@ def _patch_order_env(monkeypatch, tmp_path, fake, *, dry_run, cap):
     monkeypatch.setattr(mcp_server, "_markets", {})  # reset module cache between tests
     monkeypatch.setattr(mcp_server.settings, "crypto_dry_run", dry_run)
     monkeypatch.setattr(mcp_server.settings, "crypto_max_order_value", cap)
+    monkeypatch.setattr(crypto_book, "POSITIONS_PATH", tmp_path / "positions.json")
+    monkeypatch.setattr(crypto_book, "EQUITY_PATH", tmp_path / "equity.json")
 
 
 async def test_place_order_dry_run_simulates(monkeypatch, tmp_path):

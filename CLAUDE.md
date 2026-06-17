@@ -75,7 +75,7 @@ Full endpoint/signing reference: `.claude/skills/coindcx-api/SKILL.md`.
 
 ### MCP server (`mcp_server.py`, FastMCP over stdio)
 The tools Claude calls: `get_markets`, `get_ticker`, `analyze`, `get_balance`,
-`place_order`, `get_open_orders`, `cancel_order`, `trade_log`. Run with
+`place_order`, `get_open_orders`, `cancel_order`, `get_positions`, `trade_log`. Run with
 `uv run python mcp_server.py`; `.mcp.json` registers it with Claude Code.
 - `_pair_for(client, market)` maps a **market symbol** (`BTCINR`, used by orders/ticker)
   to the **public candles pair code** (`I-BTC_INR`) via a cached `markets_details`
@@ -111,12 +111,27 @@ test (CoinDCX has no testnet) before letting Claude loop.
 (500, quote ccy), `crypto_quote` ("INR"). All overridable in `.env` (see `.env.example`).
 Market symbols are CoinDCX names like `BTCINR`, `ETHINR`, `BTCUSDT`.
 
+### Paper position & PnL book (`app/engine/crypto_book.py`)
+The crypto analogue of the stock `reco/portfolio.py`. A **long-only spot** paper book
+(you can only `sell` what you `buy` — no shorting): quote-ccy cash, open positions with a
+weighted-average entry, and a realised-PnL ledger. Every `place_order` fill (dry-run or
+live) calls `record_fill()`, which spends/frees cash, recomputes the average entry,
+realises PnL net of `crypto_fee_pct` on both legs, and closes (or shrinks) the position.
+`mark(prices)` values open positions, computes equity, and appends an equity snapshot.
+Two JSON files under `data/crypto/` are the source of truth the no-backend frontend will
+read: **`positions.json`** (the book) and **`equity.json`** (the time series). Keyed by
+market symbol (`BTCINR`), stamped in **millisecond UTC epoch** (crypto is 24/7 — not the
+stock book's IST session clock). The `get_positions` MCP tool fetches tickers for the open
+markets and returns the marked view. Pure except for those two files — pass `prices` in,
+so it's unit-tested without the network.
+
 ### Crypto data & async
-The crypto path is **stateless per call** — each tool opens a fresh `CoinDCXClient`,
+The market path is **stateless per call** — each tool opens a fresh `CoinDCXClient`,
 does its work, and closes it (no background poller, no candle store; CoinDCX is the live
-source). Everything is `async`; `pytest-asyncio` with `asyncio_mode = "auto"` means test
-functions just need `async def`. The order audit log is the only crypto persistence
-(`data/crypto/orders.json`); `data/` is root-anchored in `.gitignore` (`/data/`).
+source). The paper book (above) is the one piece of crypto *state*. Everything is `async`;
+`pytest-asyncio` with `asyncio_mode = "auto"` means test functions just need `async def`.
+Crypto persistence is `data/crypto/orders.json` (audit log) + `positions.json` /
+`equity.json` (paper book); `data/` is root-anchored in `.gitignore` (`/data/`).
 
 ---
 

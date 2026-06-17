@@ -20,8 +20,10 @@ inherited stock log below it). The evidence behind it — what to borrow from Fr
 `svamja/coindcx-python`, CoinDCX spot constraints (market+limit only, no native OCO →
 emulate stops locally), the 24/7 no-backend loop pattern with cost rails, and the verdict
 on the reference "$3,800/week MCP" article — is in
-**`docs/research/2026-06-17-feature-research.md`**. Next up: paper-trade/backtest harness +
-position/PnL tracking (`data/crypto/positions.json`, `data/crypto/equity.json`).
+**`docs/research/2026-06-17-feature-research.md`**. Done: position/PnL tracking
+(`app/engine/crypto_book.py` → `data/crypto/positions.json`, `data/crypto/equity.json`).
+Next up: the paper-trade/backtest harness (replay stored candles through `_analyze` into
+that book).
 
 ## Commands
 
@@ -75,7 +77,7 @@ Full endpoint/signing reference: `.agents/skills/coindcx-api/SKILL.md`.
 
 ### MCP server (`mcp_server.py`, FastMCP over stdio)
 The tools the agent calls: `get_markets`, `get_ticker`, `analyze`, `get_balance`,
-`place_order`, `get_open_orders`, `cancel_order`, `trade_log`. Run with
+`place_order`, `get_open_orders`, `cancel_order`, `get_positions`, `trade_log`. Run with
 `uv run python mcp_server.py`; `.mcp.json` registers it with MCP-aware clients.
 - `_pair_for(client, market)` maps a **market symbol** (`BTCINR`, used by orders/ticker)
   to the **public candles pair code** (`I-BTC_INR`) via a cached `markets_details`
@@ -106,17 +108,30 @@ Mirrors the stock `live_broker` philosophy:
 Going live: set `crypto_dry_run=False`, then place one tiny real order as a live smoke
 test (CoinDCX has no testnet) before letting the agent loop.
 
+### Paper position & PnL book (`app/engine/crypto_book.py`)
+A **long-only spot** paper book (you can only `sell` what you `buy` — no shorting):
+quote-ccy cash, open positions with a weighted-average entry, and a realised-PnL ledger.
+Every `place_order` fill calls `record_fill()` (spend/free cash, recompute avg entry,
+realise PnL net of `crypto_fee_pct` both legs, close/shrink the position); `mark(prices)`
+values the book, computes equity, and appends an equity snapshot. **`positions.json`** (the
+book) + **`equity.json`** (time series) under `data/crypto/` are the source of truth the
+no-backend frontend will read. Keyed by market symbol, stamped in millisecond UTC epoch.
+The `get_positions` tool marks the open markets to live tickers. Pure given `prices` —
+unit-tested without the network.
+
 ### Crypto settings (`app/config/settings.py`)
 `coindcx_api_key`, `coindcx_api_secret`, `crypto_dry_run` (True), `crypto_max_order_value`
-(500, quote ccy), `crypto_quote` ("INR"). All overridable in `.env` (see `.env.example`).
+(500, quote ccy), `crypto_quote` ("INR"), `crypto_paper_cash` (1100, starting book cash),
+`crypto_fee_pct` (0.5, per-side spot fee). All overridable in `.env` (see `.env.example`).
 Market symbols are CoinDCX names like `BTCINR`, `ETHINR`, `BTCUSDT`.
 
 ### Crypto data & async
-The crypto path is **stateless per call** — each tool opens a fresh `CoinDCXClient`,
+The market path is **stateless per call** — each tool opens a fresh `CoinDCXClient`,
 does its work, and closes it (no background poller, no candle store; CoinDCX is the live
-source). Everything is `async`; `pytest-asyncio` with `asyncio_mode = "auto"` means test
-functions just need `async def`. The order audit log is the only crypto persistence
-(`data/crypto/orders.json`); `data/` is root-anchored in `.gitignore` (`/data/`).
+source). The paper book is the one piece of crypto *state*. Everything is `async`;
+`pytest-asyncio` with `asyncio_mode = "auto"` means test functions just need `async def`.
+Crypto persistence: `data/crypto/orders.json` (audit log) + `positions.json` / `equity.json`
+(paper book); `data/` is root-anchored in `.gitignore` (`/data/`).
 
 ---
 

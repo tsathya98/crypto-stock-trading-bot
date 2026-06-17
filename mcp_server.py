@@ -29,6 +29,7 @@ from mcp.server.fastmcp import FastMCP
 
 from app.config.settings import settings
 from app.engine.coindcx import CoinDCXClient, CoinDCXError
+from app.engine.crypto_book import load_book, mark, record_fill
 from app.strategies.base import ema, rsi
 
 mcp = FastMCP("coindcx")
@@ -295,11 +296,13 @@ async def place_order(
         }
         if settings.crypto_dry_run:
             record["status"] = "simulated"
+            record["position"] = record_fill(market, side, quantity, ref_price)
             _log_order(record)
             return {**record, "order": None}
         order = await client.place_order(market, side, quantity, order_type, price)
         record["status"] = "placed"
         record["order"] = order
+        record["position"] = record_fill(market, side, quantity, ref_price)
         _log_order(record)
         return record
     finally:
@@ -339,6 +342,29 @@ async def cancel_order(order_id: str) -> dict:
         return await client.cancel_order(order_id)
     finally:
         await client.close()
+
+
+@mcp.tool()
+async def get_positions() -> dict:
+    """Paper book: open positions marked to live prices, realised/unrealised PnL.
+
+    Marks every open position against its current ticker, appends an equity
+    snapshot to ``data/crypto/equity.json``, and returns the full book view.
+
+    Returns:
+        ``{cash, starting_cash, equity, realised_pnl, unrealised_pnl,
+        return_pct, open, closed, scoreboard}`` from the paper book.
+    """
+    open_markets = list(load_book()["open"])
+    prices: dict[str, float] = {}
+    if open_markets:
+        client = CoinDCXClient()
+        try:
+            for m in open_markets:
+                prices[m] = float((await client.ticker(m)).get("last_price", 0))
+        finally:
+            await client.close()
+    return mark(prices)
 
 
 @mcp.tool()

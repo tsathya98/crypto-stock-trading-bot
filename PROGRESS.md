@@ -35,6 +35,11 @@ before a single rupee goes live.
 - ✅ Tests pass; docs (README/CLAUDE/AGENTS) rewritten crypto-first; CoinDCX API skill.
 - ✅ Live keys in `.env` (gitignored). Balance read works (~₹1,100). Dry-run order flow
   verified.
+- ✅ **Position & PnL tracking** (`app/engine/crypto_book.py`) — long-only spot paper book:
+  cash, weighted-avg entry, realised + unrealised PnL, equity. Every fill from `place_order`
+  flows through it; `get_positions` MCP tool marks to live prices. Persists to
+  `data/crypto/positions.json` + `data/crypto/equity.json` (the JSON the frontend will read).
+  Fees netted on both legs (`crypto_fee_pct`). Module 100% covered. (Phase C1 #2)
 
 ---
 
@@ -58,11 +63,11 @@ before a single rupee goes live.
 - [ ] **1. Paper-trade + backtest harness.** Replay stored candles through `_analyze`,
       simulate fills against the position model, report win rate / PnL / max drawdown.
       *Borrow Freqtrade dry-run + backtesting design.* Effort: Med.
-- [ ] **2. Position & PnL tracking.** New: open-position state (avg entry, qty, side),
-      unrealized + realized PnL, equity. Persist to `data/crypto/positions.json` and
-      `data/crypto/equity.json` — **the JSON the frontend reads.** *Borrow Freqtrade Trade
-      model; balances via `svamja/coindcx-python`.* Effort: Low. **← recommended starting
-      point; prerequisite for everything else.**
+- [x] **2. Position & PnL tracking.** ✅ `app/engine/crypto_book.py` — long-only spot book
+      (cash, weighted-avg entry, realised+unrealised PnL, equity), fed by every `place_order`
+      fill, marked to live prices by the `get_positions` MCP tool, persisted to
+      `data/crypto/positions.json` + `data/crypto/equity.json`. Fees netted both legs.
+      **Next: item #1 (backtest harness) can now replay candles through `_analyze` → this book.**
 
 ### Phase C2 — Risk controls (before going live)
 - [ ] **3. Local trailing stop + take-profit.** Poll price; on trigger fire a market/limit

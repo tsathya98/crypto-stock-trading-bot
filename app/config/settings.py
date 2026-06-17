@@ -95,6 +95,12 @@ class Settings(BaseSettings):
     crypto_max_order_value: float = 500.0
     # Default quote currency for sizing/sanity checks ("INR" or "USDT").
     crypto_quote: str = "INR"
+    # Starting quote-currency cash for the paper book (defaults to the live
+    # wallet balance ~₹1,100). Seeds data/crypto/positions.json on first fill.
+    crypto_paper_cash: float = 1100.0
+    # Per-side spot fee assumed when marking the paper book (CoinDCX taker ~0.5%).
+    # Applied to both legs so realised PnL is net of fees, not gross.
+    crypto_fee_pct: float = 0.5
 
 
 settings = Settings()
