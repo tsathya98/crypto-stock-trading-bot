@@ -96,17 +96,22 @@ MCP tools are thin wrappers over them, **don't duplicate this logic**:
 - **`crypto_book`** — the paper position & PnL book (below).
 
 ### Brain A — deterministic loop (`crypto_loop.py`, `scripts/run_crypto_agent.py`)
-The "tireless brain" with **no LLM in the hot path**, so it runs forever for ~₹0. Each
-`tick`: (1) manage exits — an **ATR trailing stop** ratchets up under the high-water mark
-(high-water − `crypto_atr_trail_mult`·ATR, trail-only) and fires a market exit when breached;
-(2) **max-drawdown kill switch** — halt + flatten if equity drops `crypto_max_drawdown_pct` from
-its peak; (3) **enter** BUY signals from the watchlist within slot/cash/cap limits. **Spot is
-long-only** — the loop opens on BUY and exits via the trailing stop / kill-switch; it never
-shorts (a SELL signal just means "don't hold"). Every order routes through `execute_order`, so it
-is **paper-safe until `crypto_dry_run` is flipped off**. State persists to `data/crypto/agent.json`
-(plans carry stop/atr/high_water); `run_loop` sleeps `crypto_loop_interval` and survives a failed
-tick. Loop knobs: `crypto_watchlist`, `crypto_loop_interval`, `crypto_min_confidence`,
-`crypto_max_positions`, `crypto_atr_trail_mult`, `crypto_max_drawdown_pct`.
+The "tireless brain" with **no LLM in the hot path**, so it runs forever for ~₹0. `crypto_strategy`
+selects the tick:
+
+- **`"hold"` (the default)** — buy-and-hold / DCA: when a round is due (`crypto_dca_every_hours`),
+  spread `crypto_dca_amount` equally across the top `crypto_dca_basket_n` most-liquid **non-pegged**
+  large-caps (`_PEGGED` excludes USDT/PAXG/XAUT-style tokens) and hold. **No stop-loss, no kill
+  switch** — holding through dips is the point, since walk-forward across 20 coins proved every
+  active strategy loses to buy-and-hold net of fees (`docs/research/edge-hunt-ledger.md`).
+- **`"signal"`** — the active loop: (1) **ATR trailing stop** ratchets up under the high-water mark
+  and exits when breached; (2) **max-drawdown kill switch** halts + flattens if equity drops
+  `crypto_max_drawdown_pct` from peak; (3) **enter** BUY signals (scanned or watchlist) within
+  slot/cash/cap limits. Spot is long-only — opens on BUY, exits via stop/kill-switch, never shorts.
+
+Every order routes through `execute_order`, so both modes are **paper-safe until `crypto_dry_run`
+is flipped off**. State persists to `data/crypto/agent.json` (`last_dca_ts` for hold; plans with
+stop/atr/high_water for signal); `run_loop` sleeps `crypto_loop_interval` and survives a failed tick.
 
 ### Brain B — Claude-Code loop (`scripts/run_claude_agent.py`, `agent/PLAYBOOK.md`)
 The LLM alternative — the "$3,800/week" article's pattern for CoinDCX. The runner invokes

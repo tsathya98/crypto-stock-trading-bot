@@ -63,5 +63,17 @@ class Settings(BaseSettings):
     crypto_scan_universe: int = 20                  # most-liquid markets read per scan (bounds API load)
     crypto_scan_top_n: int = 8                      # candidates kept/shown per scan
 
+    # ----- Strategy mode (signal vs hold/DCA) ----------------------------------
+    # Walk-forward across 20 coins proved every active signal strategy loses to
+    # buy-and-hold net of fees (docs/research/edge-hunt-ledger.md), so the honest
+    # default is to hold, not churn:
+    #   "signal" — the deterministic EMA/RSI entry + ATR-trailing-stop loop above.
+    #   "hold"   — periodically buy the top-liquidity large-caps and hold; no signal
+    #              churn and no stop-loss (riding through dips is the whole point).
+    crypto_strategy: str = "hold"
+    crypto_dca_basket_n: int = 3          # top-liquidity large-caps to spread each DCA buy across
+    crypto_dca_amount: float = 200.0      # quote-currency invested per DCA round (split across the basket)
+    crypto_dca_every_hours: float = 24.0  # hours between DCA buys
+
 
 settings = Settings()

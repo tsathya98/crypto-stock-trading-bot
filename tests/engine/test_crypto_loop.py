@@ -1,5 +1,6 @@
 """Tests for app/engine/crypto_loop.py — the autonomous deterministic loop tick."""
 
+import time
 from unittest.mock import AsyncMock
 
 import pytest
@@ -20,6 +21,29 @@ class _FakeClient:
         self.candles = AsyncMock(return_value=candles)
         self.place_order = AsyncMock()
         self.close = AsyncMock()
+
+
+class _HoldClient:
+    """Stand-in for hold/DCA: all-markets ticker list (no arg) + single-market price."""
+
+    def __init__(self, price=100.0):
+        self._price = price
+        self.markets = AsyncMock(return_value=[
+            {"coindcx_name": "BTCINR", "pair": "I-BTC_INR"},
+            {"coindcx_name": "ETHINR", "pair": "I-ETH_INR"},
+            {"coindcx_name": "USDTINR", "pair": "I-USDT_INR"},
+        ])
+        self.place_order = AsyncMock()
+        self.close = AsyncMock()
+
+    async def ticker(self, market=None):
+        if market is None:  # liquid_markets ranks the whole universe by turnover
+            return [
+                {"market": "USDTINR", "volume": 999, "last_price": 1.0},   # most liquid but pegged → excluded
+                {"market": "BTCINR", "volume": 100, "last_price": self._price},
+                {"market": "ETHINR", "volume": 90, "last_price": self._price},
+            ]
+        return {"last_price": str(self._price)}
 
 
 @pytest.fixture
@@ -43,6 +67,7 @@ def env(monkeypatch, tmp_path):
         monkeypatch.setattr(mod, "crypto_max_drawdown_pct", 10.0)
         monkeypatch.setattr(mod, "crypto_candle_interval", "5m")
         monkeypatch.setattr(mod, "crypto_scan_enabled", False)  # these tests exercise the watchlist path
+        monkeypatch.setattr(mod, "crypto_strategy", "signal")   # default is "hold"; most tests cover the signal path
 
 
 async def test_tick_enters_on_buy_signal(env, monkeypatch):
@@ -128,6 +153,26 @@ async def test_tick_skips_when_order_rejected(env, monkeypatch):
     client.markets.return_value[0]["min_notional"] = 100000  # far above the ~485 budget
     summary = await crypto_loop.tick(client)
     assert summary["actions"][0]["action"] == "skip" and summary["open"] == []
+
+
+async def test_tick_hold_dca_buys_top_nonpegged_basket(env, monkeypatch):
+    """Hold/DCA buys the top non-pegged large-caps and holds; pegged USDT is skipped."""
+    monkeypatch.setattr(crypto_loop.settings, "crypto_strategy", "hold")
+    monkeypatch.setattr(crypto_loop.settings, "crypto_dca_basket_n", 2)
+    monkeypatch.setattr(crypto_loop.settings, "crypto_dca_amount", 200.0)
+    summary = await crypto_loop.tick(_HoldClient(price=100.0))
+    bought = {a["market"] for a in summary["actions"] if a["action"] == "dca_buy"}
+    assert bought == {"BTCINR", "ETHINR"}  # USDTINR is pegged → excluded
+    assert summary["halted"] is False and "USDTINR" not in crypto_book.load_book()["open"]
+
+
+async def test_tick_hold_skips_when_not_due(env, monkeypatch):
+    """A DCA round that ran recently isn't repeated until the cadence elapses."""
+    monkeypatch.setattr(crypto_loop.settings, "crypto_strategy", "hold")
+    crypto_loop._save_state({"halted": False, "peak_equity": 1000.0, "plans": {},
+                             "log": [], "last_dca_ts": int(time.time() * 1000)})
+    summary = await crypto_loop.tick(_HoldClient(price=100.0))
+    assert not any(a["action"] == "dca_buy" for a in summary["actions"])
 
 
 class _Stop(BaseException):

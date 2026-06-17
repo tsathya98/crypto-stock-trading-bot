@@ -88,12 +88,13 @@ thin wrappers over the shared core (signal / trader / book).
   passing the market symbol where the pair code is needed.
 
 ### Brain A — deterministic loop (`crypto_loop.py`, `scripts/run_crypto_agent.py`)
-The "tireless brain" with **no LLM in the hot path**, so it runs forever for ~₹0. Each `tick`:
-manage an **ATR trailing-stop exit** (high-water − `crypto_atr_trail_mult`·ATR, trail-only) →
-**max-drawdown kill switch** (halt + flatten at `crypto_max_drawdown_pct`
-off the peak) → enter watchlist **BUY** signals within slot/cash/cap limits. **Spot is
-long-only** — opens on BUY, exits via stops/targets/kill-switch, never shorts. Every order
-routes through `execute_order`, so it is **paper-safe until `crypto_dry_run` is off**. State in
+The "tireless brain" with **no LLM in the hot path**, so it runs forever for ~₹0. `crypto_strategy`
+picks the tick. **`"hold"` (default)** — buy-and-hold / DCA: every `crypto_dca_every_hours`, spread
+`crypto_dca_amount` over the top `crypto_dca_basket_n` most-liquid **non-pegged** large-caps and hold;
+**no stop-loss, no kill switch** (the edge hunt proved holding beats every active strategy net of fees).
+**`"signal"`** — the active loop: **ATR trailing-stop exit** → **max-drawdown kill switch** (halt +
+flatten) → enter **BUY** signals within slot/cash/cap limits (spot long-only, never shorts). Every order
+routes through `execute_order`, so both are **paper-safe until `crypto_dry_run` is off**. State in
 `data/crypto/agent.json`; `run_loop` sleeps `crypto_loop_interval` and survives a failed tick.
 
 ### Brain B — Claude-Code loop (`scripts/run_claude_agent.py`, `agent/PLAYBOOK.md`)

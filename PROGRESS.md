@@ -101,7 +101,12 @@ before a single rupee goes live.
   (`docs/research/2026-06-17-edge-verdict.md`): no easy edge in retail TA or LLM agents; edge lives
   in execution/cost/infra, unavailable at ₹1,100. **Conclusion: no deployable edge at this scale —
   stay on paper.** Verdicts surface in the dashboard's new **Strategy Lab** tab.
-- ✅ **71 tests pass** (crypto-only).
+- ✅ **Pivot to Hold/DCA mode** (`crypto_strategy="hold"`, now the default in `crypto_loop`) — the
+  honest response to the verdict. Each `crypto_dca_every_hours` it spreads `crypto_dca_amount` over
+  the top `crypto_dca_basket_n` most-liquid **non-pegged** large-caps and holds; **no stop-loss, no
+  kill switch** (holding through dips beat every active strategy net of fees). `CRYPTO_STRATEGY=signal`
+  restores the active EMA/RSI loop.
+- ✅ **74 tests pass** (crypto-only).
 
 ---
 

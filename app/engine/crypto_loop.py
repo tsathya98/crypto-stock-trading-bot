@@ -2,8 +2,9 @@
 
 The "tireless brain" that ties the eyes (``crypto_signal``), hands
 (``crypto_trader.execute_order``), and book (``crypto_book``) together so the
-bot trades unattended on an always-on machine. Each ``tick``:
+bot trades unattended on an always-on machine. ``crypto_strategy`` picks the tick:
 
+**"signal"** — the deterministic active loop:
   1. **Manage exits** — for every open position, ratchet a trailing stop up
      under the high-water mark and fire a market sell on a stop or target hit.
   2. **Kill switch** — mark equity; if it has dropped ``crypto_max_drawdown_pct``
@@ -12,6 +13,11 @@ bot trades unattended on an always-on machine. Each ``tick``:
      watchlist if ``crypto_scan_enabled`` is off); on a BUY signal at/above
      ``crypto_min_confidence`` with a free slot and cash, buy up to the per-order
      budget and record the stop/target plan.
+
+**"hold"** (the default) — buy-and-hold / DCA: on a fixed cadence, buy the top
+liquid large-caps and hold, with no stop-loss and no kill switch. Walk-forward
+across 20 coins showed every active strategy loses to buy-and-hold net of fees
+(``docs/research/edge-hunt-ledger.md``), so holding *is* the honest strategy.
 
 Every order routes through ``execute_order``, so the loop inherits the full
 guard stack: it only **simulates** fills while ``crypto_dry_run`` is True (the
@@ -29,7 +35,7 @@ import time
 from app.config.settings import settings
 from app.engine.coindcx import CoinDCXClient, CoinDCXError
 from app.engine import crypto_book
-from app.engine.crypto_scanner import scan_markets
+from app.engine.crypto_scanner import liquid_markets, scan_markets
 from app.engine.crypto_signal import analyze_candles
 from app.engine.crypto_trader import execute_order, pair_for
 
@@ -37,6 +43,8 @@ STATE_PATH = settings.data_dir / "crypto" / "agent.json"
 SIGNALS_PATH = settings.data_dir / "crypto" / "signals.json"  # last per-coin read, for the dashboard
 _CASH_BUFFER = 0.97  # size buys below the budget to leave room for fee + slippage
 _LOG_CAP = 200       # recent tick records kept in the state file
+# Stable / gold-pegged bases give no crypto-market exposure — never DCA into them.
+_PEGGED = frozenset({"USDT", "USDC", "DAI", "TUSD", "BUSD", "FDUSD", "PAXG", "XAUT", "WBTC"})
 
 
 def _load_state() -> dict:
@@ -77,16 +85,71 @@ async def _live_prices(client: CoinDCXClient, markets: list[str]) -> dict[str, f
     return prices
 
 
+async def _tick_hold(client: CoinDCXClient) -> dict:
+    """Buy-and-hold / DCA tick: on a fixed cadence, buy the top large-caps and hold.
+
+    No signal scan, no stop-loss, no kill switch — holding through volatility is the
+    point (active strategies all lose to buy-and-hold net of fees). When a DCA round
+    is due, spread ``crypto_dca_amount`` equally across the top ``crypto_dca_basket_n``
+    most-liquid **non-pegged** markets, each buy capped by the per-order value and the
+    cash on hand. Every tick marks equity so the curve/dashboard stay live.
+
+    Args:
+        client: An open CoinDCX client, reused across all calls this tick.
+
+    Returns:
+        ``{halted, equity, peak_equity, open, actions}`` — ``actions`` lists any
+        ``dca_buy``/``skip`` (empty on ticks where no DCA round was due).
+    """
+    state = _load_state()
+    book = crypto_book.load_book()
+    actions: list[dict] = []
+    now_ms = int(time.time() * 1000)
+
+    if now_ms - state.get("last_dca_ts", 0) >= settings.crypto_dca_every_hours * 3_600_000 and book["cash"] > 1:
+        quote = settings.crypto_quote
+        candidates = await liquid_markets(client, quote=quote, n=settings.crypto_dca_basket_n + 8)
+        basket = [(m, p) for m, p in candidates if m[: -len(quote)] not in _PEGGED][: settings.crypto_dca_basket_n]
+        per_coin = min(min(settings.crypto_dca_amount, book["cash"]) / max(len(basket), 1),
+                       settings.crypto_max_order_value) * _CASH_BUFFER
+        for market, _pair in basket:
+            if book["cash"] < per_coin or per_coin <= 0:
+                break
+            price = float((await client.ticker(market)).get("last_price", 0))
+            if price <= 0:
+                continue
+            try:
+                await execute_order(client, market, "buy", per_coin / price)
+            except CoinDCXError as exc:
+                actions.append({"action": "skip", "market": market, "why": str(exc)})
+                continue
+            book = crypto_book.load_book()
+            actions.append({"action": "dca_buy", "market": market, "qty": round(per_coin / price, 8), "price": price})
+        state["last_dca_ts"] = now_ms
+
+    view = crypto_book.mark(await _live_prices(client, list(book["open"])))
+    state["peak_equity"] = max(state.get("peak_equity", view["equity"]), view["equity"])
+    SIGNALS_PATH.parent.mkdir(parents=True, exist_ok=True)  # no signals in hold mode — clear stale churn
+    SIGNALS_PATH.write_text(json.dumps({"ts": now_ms, "mode": "hold", "signals": {}}, indent=2))
+    state["log"] = (state["log"] + [{"ts": now_ms, "actions": actions}])[-_LOG_CAP:]
+    _save_state(state)
+    return {"halted": False, "equity": view["equity"], "peak_equity": round(state["peak_equity"], 2),
+            "open": list(book["open"]), "actions": actions}
+
+
 async def tick(client: CoinDCXClient) -> dict:
-    """Run one loop iteration: manage exits, the kill switch, then entries.
+    """Run one loop iteration. Dispatches on ``crypto_strategy`` (hold vs signal).
 
     Args:
         client: An open CoinDCX client, reused across all calls this tick.
 
     Returns:
         ``{halted, equity, peak_equity, open, actions}`` — ``actions`` is the
-        list of what happened (enter / exit / kill_exit / halt / skip).
+        list of what happened (dca_buy / enter / exit / kill_exit / halt / skip).
     """
+    if settings.crypto_strategy == "hold":
+        return await _tick_hold(client)
+
     state = _load_state()
     book = crypto_book.load_book()
     actions: list[dict] = []
@@ -193,9 +256,13 @@ async def run_loop() -> None:
     closed.
     """
     mode = "DRY-RUN (paper)" if settings.crypto_dry_run else "LIVE (real money)"
-    universe = (f"scan top {settings.crypto_scan_top_n}/{settings.crypto_scan_universe} liquid {settings.crypto_quote}"
-                if settings.crypto_scan_enabled else f"watchlist {settings.crypto_watchlist}")
-    print(f"[crypto-loop] starting — {mode}, every {settings.crypto_loop_interval:.0f}s, {universe}", flush=True)
+    if settings.crypto_strategy == "hold":
+        plan = (f"HOLD/DCA — {settings.crypto_quote}{settings.crypto_dca_amount:.0f} across top "
+                f"{settings.crypto_dca_basket_n} liquid {settings.crypto_quote} every {settings.crypto_dca_every_hours:.0f}h")
+    else:
+        plan = ("SIGNAL — " + (f"scan top {settings.crypto_scan_top_n}/{settings.crypto_scan_universe} liquid "
+                f"{settings.crypto_quote}" if settings.crypto_scan_enabled else f"watchlist {settings.crypto_watchlist}"))
+    print(f"[crypto-loop] starting — {mode} · {plan}, every {settings.crypto_loop_interval:.0f}s", flush=True)
     while True:
         client = CoinDCXClient()
         try:
