@@ -163,10 +163,14 @@ skill** (`.claude/skills/edge-hunt/SKILL.md`); the running record is
 manufacturing false winners: change the *input* not the formula; **pre-register the bar** (beat
 buy-and-hold AND net-positive, out-of-sample, ≥10 coins, net of fees); walk-forward is the only
 truth-gate (in-sample is meaningless — rotation showed **+1375% train → −27% test**); **paper-only
-until something PASSES**; fixed hypothesis list then stop. **Tested, all FAIL OOS:** momentum,
-momentum+MACD/volume, mean-reversion (`crypto_walkforward`), cross-sectional rotation
-(`crypto_xsectional`, `scripts/run_rotation.py`). Queued: low-turnover trend, funding-rate signal,
-volatility-regime gating, alternative data.
+until something PASSES**; fixed hypothesis list then stop. **Queue now exhausted — all six testable
+families FAIL OOS:** momentum, momentum+MACD/volume, mean-reversion (`--mode trend/reversion`),
+cross-sectional rotation (`crypto_xsectional`, `run_rotation.py`), low-turnover trend (`--mode
+slowtrend`, defensively beats B&H 6/10 by sitting in cash but not net-positive), volatility-regime
+gating (`--mode volregime`). Funding-rate and alternative-data are **data-blocked** (no free
+backtestable history). **Conclusion: no deployable edge at this scale — stop, stay on paper.** The
+dashboard's **Strategy Lab** tab (served from `docs/research/edge-results.json` at `/strategies`)
+renders this ledger. Re-opening requires a genuinely new mechanism *and* obtainable data.
 
 ### Signal logic (`crypto_signal.analyze_candles`) — deterministic, regime-filtered EMA/RSI
 Pure function over candle dicts (oldest first); needs ≥ its regime-EMA period of candles.

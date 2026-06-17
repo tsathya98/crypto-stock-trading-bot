@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT))
 from app.config.settings import settings
 
 DIST = ROOT / "frontend" / "dist"  # built Vite + React app (run `npm run build` in frontend/)
+EDGE_RESULTS = ROOT / "docs" / "research" / "edge-results.json"  # edge-hunt verdicts (Strategy Lab tab)
 CRYPTO = settings.data_dir / "crypto"
 JOURNAL = ROOT / "agent" / "JOURNAL.md"
 SUMMARY = ROOT / "agent" / "SUMMARY.md"
@@ -109,6 +110,9 @@ class Handler(BaseHTTPRequestHandler):
         """Serve /state (JSON) and the built SPA from frontend/dist (with SPA fallback)."""
         if self.path.startswith("/state"):
             self._send(json.dumps(build_state()).encode(), "application/json")
+            return
+        if self.path.startswith("/strategies"):  # edge-hunt ledger as JSON (Strategy Lab tab)
+            self._send(json.dumps(_read_json(EDGE_RESULTS, {})).encode(), "application/json")
             return
         if not DIST.exists():
             self.send_error(503, "frontend not built — run `npm run build` in frontend/")

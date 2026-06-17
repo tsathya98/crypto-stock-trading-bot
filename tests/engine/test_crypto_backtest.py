@@ -37,3 +37,11 @@ def test_thin_history_no_trades():
     """Fewer bars than the warmup produces a clean empty result, no crash."""
     m = backtest_market(_candles([100.0] * 10), min_confidence=0.5)
     assert m["trades"] == 0 and m["return_pct"] == 0.0
+
+
+def test_slowtrend_exit_on_signal_closes_on_regime_flip():
+    """Slowtrend (no stop) enters above the long EMA and exits when price flips below it."""
+    closes = [100.0 + i for i in range(60)] + [160.0 - 2 * i for i in range(40)]  # rise, then fall through EMA
+    m = backtest_market(_candles(closes), params={"mode": "slowtrend"},
+                        exit_on_signal=True, min_confidence=0.0, fee_pct=0.0)
+    assert m["trades"] >= 1

@@ -9,7 +9,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    proxy: { "/state": "http://127.0.0.1:8787" },
+    proxy: {
+      "/state": "http://127.0.0.1:8787",
+      "/strategies": "http://127.0.0.1:8787",
+    },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

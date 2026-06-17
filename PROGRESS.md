@@ -91,13 +91,17 @@ before a single rupee goes live.
 - ✅ **Walk-forward harness + edge hunt** (`crypto_walkforward.py`, `crypto_xsectional.py`,
   `scripts/run_walkforward.py`, `scripts/run_rotation.py`; driven by the **`edge-hunt` skill**,
   logged in `docs/research/edge-hunt-ledger.md`). Honest out-of-sample testing across the 10
-  most-liquid INR coins, net of fees. **Verdict so far — all FAIL OOS:** momentum (1/10 coins
-  green), mean-reversion (2/10), cross-sectional rotation (OOS −31% vs hold +6%; +1375% train →
-  −27% test = textbook overfit, caught by the harness). Corroborated by a fact-checked literature
-  review (`docs/research/2026-06-17-edge-verdict.md`): no easy edge in retail TA or LLM agents;
-  edge lives in execution/cost/infra, unavailable at ₹1,100. **Stay on paper.** Queued hypotheses:
-  low-turnover trend, funding-rate signal, volatility-regime, alternative data.
-- ✅ **66 tests pass** (crypto-only).
+  most-liquid INR coins, net of fees. **Queue exhausted — all six testable families FAIL OOS:**
+  momentum (1/10 green), momentum+MACD/volume, mean-reversion (2/10), cross-sectional rotation
+  (OOS −31% vs hold +6%; +1375% train → −27% test = textbook overfit, caught by the harness),
+  low-turnover slowtrend (`--mode slowtrend`: net-positive 2/10; *defensively* beats B&H 6/10 by
+  sitting in cash through bears, but no positive expectancy), volatility-regime gating (`--mode
+  volregime`: 2/10 net-positive). Funding-rate and alternative-data are **data-blocked** (CoinDCX
+  gives no free backtestable history). Corroborated by a fact-checked literature review
+  (`docs/research/2026-06-17-edge-verdict.md`): no easy edge in retail TA or LLM agents; edge lives
+  in execution/cost/infra, unavailable at ₹1,100. **Conclusion: no deployable edge at this scale —
+  stay on paper.** Verdicts surface in the dashboard's new **Strategy Lab** tab.
+- ✅ **71 tests pass** (crypto-only).
 
 ---
 

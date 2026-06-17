@@ -13,8 +13,10 @@ hypotheses tried and their verdicts is **`docs/research/edge-hunt-ledger.md`** �
 
 "Keep trying strategies until one backtests well" **manufactures false winners**: test enough
 variants and one looks great by pure luck (data-snooping / overfitting), then loses real money.
-The whole job here is to separate genuine out-of-sample edge from noise. The verdict so far
-(momentum, mean-reversion, cross-sectional rotation — all FAIL out-of-sample) is in the ledger.
+The whole job here is to separate genuine out-of-sample edge from noise. The verdict so far: the
+fixed queue is **exhausted** — six families (momentum, momentum+MACD/volume, mean-reversion,
+cross-sectional rotation, low-turnover slowtrend, volatility-regime gating) all FAIL out-of-sample,
+and funding-rate / alternative-data are data-blocked. Full ledger in `docs/research/edge-hunt-ledger.md`.
 
 ## The five rules (do not break)
 
@@ -45,7 +47,7 @@ State the honest odds every time: edge is low-probability, and even a real edge 
    - Portfolio / cross-coin ideas → follow `app/engine/crypto_xsectional.py` (its own backtest +
      `walk_forward_*`).
 3. **Walk-forward it across the universe**, net of fees:
-   - `uv run python scripts/run_walkforward.py --mode {trend,reversion} --top 10 --interval 1d --limit 400 --train 200 --test 40 [--verbose]`
+   - `uv run python scripts/run_walkforward.py --mode {trend,reversion,slowtrend,volregime} --top 10 --interval 1d --limit 400 --train 200 --test 40 [--verbose]`
    - `uv run python scripts/run_rotation.py --top 10 --interval 1d --limit 400 --verbose`
    - Sanity-check on 4h too (`--interval 4h --limit 1000 --train 300 --test 90`) for more windows.
 4. **Apply the pre-registered bar.** Report OOS return vs buy-and-hold across the coins, PASS/FAIL.

@@ -62,3 +62,16 @@ def test_reversion_mode_buys_oversold():
     assert analyze_candles(_candles(closes), {"mode": "reversion", "reversion_regime": False})["side"] == "BUY"
     assert analyze_candles(_candles(closes), {"mode": "reversion", "reversion_regime": True})["side"] == "FLAT"  # not in uptrend
     assert analyze_candles(_candles(closes))["side"] == "SELL"  # momentum mode
+
+
+def test_slowtrend_mode_follows_regime():
+    """Slowtrend (edge-hunt #5) buys above the long regime EMA and signals exit below it."""
+    assert analyze_candles(_candles([100.0 + i for i in range(60)]), {"mode": "slowtrend"})["side"] == "BUY"
+    assert analyze_candles(_candles([160.0 - i for i in range(60)]), {"mode": "slowtrend"})["side"] == "SELL"
+
+
+def test_vol_regime_gate_blocks_buy():
+    """Volatility gating (edge-hunt #7) blocks an otherwise-BUY when ATR/price exceeds the ceiling."""
+    closes = [100.0 + i for i in range(60)]
+    assert analyze_candles(_candles(closes), {"use_vol_regime": True, "vol_regime_max": 0.001})["side"] == "FLAT"
+    assert analyze_candles(_candles(closes))["side"] == "BUY"  # without the gate it still buys

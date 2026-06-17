@@ -36,21 +36,27 @@ statistical edge may be **unharvestable at ₹1,100 net of ~1% round-trip fees**
 | 2 | + MACD / volume confirmation | momentum filters | (toggled in the trend grid) | **FAIL** | did not help; still 1/10 |
 | 3 | Mean-reversion (buy oversold dips, take-profit at mean) | counter-trend timing | `run_walkforward.py --mode reversion --top 10` | **FAIL** | made money **2/10**; avg OOS **−4.9%** vs B&H +2.4% |
 | 4 | Cross-sectional rotation (hold strongest coins, rotate) | relative strength across coins | `run_rotation.py --top 10` | **FAIL** | OOS **−31.4%** vs universe-hold +6.4%; train **+1375%** → test −27% (textbook overfit, caught by walk-forward) |
+| 5 | Low-turnover trend (hold above long EMA, exit on cross, no trailing stop) | minimal-turnover regime following | `run_walkforward.py --mode slowtrend` | **FAIL** | daily: net-positive **2/10**, avg OOS **−10.1%** vs B&H −5.0% (beats B&H 6/10 *defensively* — sits in cash through bears, loses less — but not net-positive); 4h whipsaws (PAXG/XAUT churned 80+ trades to −86%) |
+| 6 | Funding-rate / basis as a directional signal | perp funding (different *data source*) | — | **BLOCKED (data)** | CoinDCX exposes only a *real-time* funding snapshot (`/futures/rt` `fr` field), no historical series — backtest would need weeks of self-logged funding or a paid feed |
+| 7 | Volatility-regime gating (trade only when ATR/price ≤ ceiling) | volatility conditioning variable | `run_walkforward.py --mode volregime` | **FAIL** | 4h: beat B&H **4/10**, net-positive **2/10**, avg OOS **−9.0%** vs +2.5% (BTC's +84% is one lucky window; cross-section negative) |
+| 8 | Alternative data (on-chain flows, exchange net-flows, social sentiment) | non-price external data | — | **BLOCKED (data)** | requires external/paid feeds with backtestable history; irrational to subscribe at ₹1,100 capital |
 
-**Standing verdict (2026-06-17): no hypothesis has cleared the bar.** Every price-signal family
-tested loses out-of-sample, net of fees, across a 10-coin universe. Independently corroborated by
-the literature review in [2026-06-17-edge-verdict.md](2026-06-17-edge-verdict.md). The bot stays
-on paper (`CRYPTO_DRY_RUN=true`).
+**Standing verdict (2026-06-17): the fixed hypothesis list is exhausted — no hypothesis cleared the bar.**
+Six price/portfolio families were walk-forwarded out-of-sample, net of fees, across a 10-coin universe;
+**all six FAIL** to be both net-positive and beat buy-and-hold. The two remaining queued ideas (funding-rate,
+alternative data) are **data-blocked** — the free CoinDCX spot/futures API gives no backtestable history for
+them, and buying a data feed is irrational at this capital. Per protocol rule 5, **we stop here**: the
+evidence-backed conclusion is **no deployable edge at this scale**, reached having lost ₹0. Independently
+corroborated by the literature review in [2026-06-17-edge-verdict.md](2026-06-17-edge-verdict.md). The bot
+stays on paper (`CRYPTO_DRY_RUN=true`) as a risk-controlled platform.
 
-## Queued (not yet tested) — structurally different, in priority order
+One honest, useful by-product: **#5 slowtrend is defensively better than holding** (it beat buy-and-hold on
+6/10 coins by going to cash in downtrends) — it just doesn't manufacture positive expectancy after fees. That
+is a *risk-reduction* property, not alpha.
 
-5. **Low-turnover trend-following** — the one family the literature says survives *gross*; test at
-   minimal trade frequency so ~1% fees don't eat it (long lookback, rare rebalances).
-6. **Funding-rate / basis as a directional signal** — perp funding as crowd-positioning sentiment
-   (the one genuinely large crypto effect), used to bias long exposure — *not* arbitraging it.
-7. **Volatility-regime gating** — only deploy in volatility regimes where edge has historically existed.
-8. **Alternative data** (harder access) — on-chain flows, exchange net-flows, or social sentiment;
-   the literature locates surviving edge *outside* price-derived TA.
+## Queue: exhausted
 
-When a hypothesis is tested, add a ledger row (with its OOS numbers and PASS/FAIL) and, on a PASS,
-do **not** deploy — escalate to a deeper out-of-sample / purged test first.
+All eight queued hypotheses are resolved (#1–#5, #7 tested; #6, #8 data-blocked). To re-open the hunt, a new
+hypothesis must clear rule 1 (a genuinely different mechanism or data source) **and** be backtestable on data
+we can actually obtain for free. If a future hypothesis ever returns a PASS, do **not** deploy — escalate to a
+deeper purged out-of-sample test first, then a ₹50 live plumbing test, never the full balance.

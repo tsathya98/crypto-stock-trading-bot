@@ -1,0 +1,15 @@
+{
+  "updated": "2026-06-17",
+  "protocol": "Walk-forward, out-of-sample, across ≥ 10 coins, net of ~0.5%/side fees. A strategy PASSES only if it both beats buy-and-hold AND is net-positive out-of-sample. Paper-only until something PASSES.",
+  "verdict": "Fixed hypothesis list exhausted. All six testable families FAIL out-of-sample; the two remaining ideas are data-blocked (no free backtestable history). Evidence-backed conclusion: no deployable edge at this scale — reached having risked ₹0. The bot stays on paper.",
+  "results": [
+    {"id": 1, "name": "EMA/RSI momentum + ATR trailing stop", "mechanism": "per-coin momentum timing", "tool": "run_walkforward.py --mode trend", "verdict": "FAIL", "oos": "made money 1/10 coins; avg OOS −7.9% vs B&H +0.6%"},
+    {"id": 2, "name": "+ MACD / volume confirmation", "mechanism": "momentum filters", "tool": "trend grid toggles", "verdict": "FAIL", "oos": "did not help; still 1/10"},
+    {"id": 3, "name": "Mean-reversion (buy oversold, take-profit at mean)", "mechanism": "counter-trend timing", "tool": "run_walkforward.py --mode reversion", "verdict": "FAIL", "oos": "made money 2/10; avg OOS −4.9% vs B&H +2.4%"},
+    {"id": 4, "name": "Cross-sectional rotation (hold strongest coins, rotate)", "mechanism": "relative strength across coins", "tool": "run_rotation.py --top 10", "verdict": "FAIL", "oos": "OOS −31.4% vs universe-hold +6.4%; train +1375% → test −27% (textbook overfit, caught by walk-forward)"},
+    {"id": 5, "name": "Low-turnover trend (hold above long EMA, exit on cross)", "mechanism": "minimal-turnover regime following", "tool": "run_walkforward.py --mode slowtrend", "verdict": "FAIL", "oos": "net-positive only 2/10; avg OOS −10.1% vs B&H −5.0% — beats B&H 6/10 defensively (sits in cash through bears) but not net-positive"},
+    {"id": 6, "name": "Funding-rate / basis as a directional signal", "mechanism": "perp funding (different data source)", "tool": "—", "verdict": "BLOCKED", "oos": "CoinDCX exposes only a real-time funding snapshot, no historical series to backtest"},
+    {"id": 7, "name": "Volatility-regime gating (trade only when ATR/price ≤ ceiling)", "mechanism": "volatility conditioning variable", "tool": "run_walkforward.py --mode volregime", "verdict": "FAIL", "oos": "beat B&H 4/10, net-positive 2/10; avg OOS −9.0% vs +2.5% (BTC's +84% is one lucky window)"},
+    {"id": 8, "name": "Alternative data (on-chain flows, sentiment)", "mechanism": "non-price external data", "tool": "—", "verdict": "BLOCKED", "oos": "requires external/paid feeds with backtestable history; irrational at ₹1,100 capital"}
+  ]
+}

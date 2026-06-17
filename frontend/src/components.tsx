@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import {
   AgentState,
   DashState,
+  EdgeResults,
   Order,
   OpenPosition,
   Signal,
@@ -306,6 +307,70 @@ export function Journal({ journal }: { journal: string }) {
       ) : (
         <p className="text-sm text-muted">No journal entries yet (Brain B writes here).</p>
       )}
+    </div>
+  );
+}
+
+const VERDICT_COLOR: Record<string, string> = {
+  PASS: "#34d399",   // emerald — would clear the bar (none yet)
+  FAIL: "#fb7185",   // rose — tested, no out-of-sample edge
+  BLOCKED: "#8b8b9c", // muted — can't backtest (no free data)
+};
+
+export function StrategyLab({ data }: { data: EdgeResults | null }) {
+  if (!data) {
+    return <div className="card p-6 text-sm text-muted">Loading the edge-hunt ledger…</div>;
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="card p-5">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-sm font-medium text-accent">⚗ Strategy Lab</span>
+          <span className="text-xs text-muted">edge-hunt ledger · updated {data.updated}</span>
+        </div>
+        <p className="text-sm text-muted">
+          <strong className="text-text">Protocol. </strong>
+          {data.protocol}
+        </p>
+        <p className="mt-2 text-sm text-muted">
+          <strong className="text-text">Verdict. </strong>
+          {data.verdict}
+        </p>
+      </div>
+      <div className="card overflow-hidden">
+        <h2 className="px-5 pt-4 text-sm font-medium text-muted">Hypotheses tested</h2>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted">
+              <tr className="border-b border-edge">
+                <th className="px-5 py-2 font-medium">#</th>
+                <th className="px-3 py-2 font-medium">Strategy</th>
+                <th className="px-3 py-2 font-medium">Mechanism</th>
+                <th className="px-3 py-2 font-medium">Verdict</th>
+                <th className="px-5 py-2 font-medium">Out-of-sample result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.results.map((r) => (
+                <tr key={r.id} className="border-b border-edge/50 align-top transition hover:bg-accent/5">
+                  <td className="tnum px-5 py-3 text-muted">{r.id}</td>
+                  <td className="px-3 py-3">
+                    <div className="font-medium">{r.name}</div>
+                    {r.tool !== "—" && (
+                      <code className="text-[11px] text-accent">{r.tool}</code>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-xs text-muted">{r.mechanism}</td>
+                  <td className="px-3 py-3">
+                    <Badge color={VERDICT_COLOR[r.verdict]}>{r.verdict}</Badge>
+                  </td>
+                  <td className="px-5 py-3 text-xs text-muted">{r.oos}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

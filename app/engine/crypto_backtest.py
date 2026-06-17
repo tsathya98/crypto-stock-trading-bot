@@ -24,6 +24,7 @@ def backtest_market(
     warmup: int = 50,
     params: dict | None = None,
     take_profit: bool = False,
+    exit_on_signal: bool = False,
 ) -> dict:
     """Replay one market's candles through the signal with realistic exits and fees.
 
@@ -45,6 +46,9 @@ def backtest_market(
         take_profit: If True, also exit when a bar's high reaches the signal's
             ``target`` (sell into strength) — used by mean-reversion, where you bank
             the bounce rather than let it run. Trend mode leaves this off.
+        exit_on_signal: If True, exit at the close whenever the signal stops being a
+            BUY (regime flip) — used by low-turnover ``slowtrend``, which holds the
+            trend and exits on the cross rather than via a trailing stop.
 
     Returns:
         ``{bars, trades, wins, win_rate, net_pnl, return_pct, buy_hold_pct,
@@ -60,14 +64,18 @@ def backtest_market(
         price, high, low = float(c["close"]), float(c["high"]), float(c["low"])
         ts = c.get("time", i)
         if i >= warmup:
+            sig = analyze_candles(candles[:i + 1], params) if (not pos or exit_on_signal) else None
             if pos:
                 pos["hw"] = max(pos["hw"], high)
-                pos["stop"] = max(pos["stop"], pos["hw"] - atr_trail_mult * pos["atr"])
+                if pos["stop"]:                                         # ratchet only a real stop (slowtrend uses none)
+                    pos["stop"] = max(pos["stop"], pos["hw"] - atr_trail_mult * pos["atr"])
                 exit_price = None
-                if low <= pos["stop"]:                                  # stop first (pessimistic)
+                if pos["stop"] and low <= pos["stop"]:                  # stop first (pessimistic)
                     exit_price = pos["stop"]
                 elif take_profit and pos["target"] and high >= pos["target"]:
                     exit_price = pos["target"]                          # bank the reversion bounce
+                elif exit_on_signal and sig["side"] != "BUY":
+                    exit_price = price                                  # regime flipped — exit at close
                 if exit_price is not None:
                     proceeds = pos["qty"] * exit_price
                     cash = proceeds - proceeds * fee_pct / 100
@@ -75,7 +83,8 @@ def backtest_market(
                                    "net_pnl": round(cash - pos["cost"], 2)})
                     pos = None
             if not pos:
-                sig = analyze_candles(candles[:i + 1], params)
+                if sig is None:                                        # just closed a stop/TP exit this bar
+                    sig = analyze_candles(candles[:i + 1], params)
                 if sig["side"] == "BUY" and sig["confidence"] >= min_confidence:
                     qty = (cash - cash * fee_pct / 100) / price
                     pos = {"entry": price, "qty": qty, "cost": cash, "stop": sig["stop"],

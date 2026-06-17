@@ -86,6 +86,36 @@ export interface DashState {
   now: number;
 }
 
+/* ---- Strategy Lab: the edge-hunt ledger served at /strategies ---- */
+
+export interface StrategyResult {
+  id: number;
+  name: string;
+  mechanism: string;
+  tool: string;
+  verdict: "PASS" | "FAIL" | "BLOCKED";
+  oos: string;
+}
+
+export interface EdgeResults {
+  updated: string;
+  protocol: string;
+  verdict: string;
+  results: StrategyResult[];
+}
+
+/* One-shot fetch of the edge-hunt verdicts (static between sessions). */
+export function useStrategies(): EdgeResults | null {
+  const [data, setData] = useState<EdgeResults | null>(null);
+  useEffect(() => {
+    fetch("/strategies", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setData(d as EdgeResults))
+      .catch(() => setData(null));
+  }, []);
+  return data;
+}
+
 /* ---- Formatting helpers ---- */
 
 export const inr = (v: number, max = 2): string =>

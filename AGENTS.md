@@ -127,10 +127,13 @@ tested is **`docs/research/edge-hunt-ledger.md`** (read first). Discipline again
 change the *input* not the formula; pre-register the bar (beat buy-and-hold AND net-positive,
 out-of-sample, ≥10 coins, net of fees); **walk-forward is the only truth-gate** (in-sample is
 meaningless — rotation hit +1375% train / −27% test); paper-only until a PASS; fixed list then stop.
-Tools: `crypto_walkforward` + `scripts/run_walkforward.py --mode {trend,reversion}`, and
-`crypto_xsectional` + `scripts/run_rotation.py` (cross-sectional rotation). **All families tested so
-far FAIL out-of-sample** (momentum, mean-reversion, rotation); the standing verdict and the cited
-literature review are in `docs/research/`.
+Tools: `crypto_walkforward` + `scripts/run_walkforward.py --mode {trend,reversion,slowtrend,volregime}`,
+and `crypto_xsectional` + `scripts/run_rotation.py` (cross-sectional rotation). **The fixed queue is
+exhausted — all six testable families FAIL out-of-sample** (momentum, momentum+MACD/volume,
+mean-reversion, rotation, low-turnover slowtrend, volatility-regime gating); funding-rate and
+alternative-data are data-blocked (no free backtestable history). **Conclusion: no deployable edge at
+this scale — stay on paper.** The dashboard's **Strategy Lab** tab (`/strategies`, from
+`docs/research/edge-results.json`) shows the ledger; the cited literature review is in `docs/research/`.
 
 ### Order safety model (`crypto_trader.execute_order`) — defense in depth
 The one guarded order path, shared by the MCP `place_order` tool and both brains. Defence in

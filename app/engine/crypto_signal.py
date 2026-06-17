@@ -117,8 +117,9 @@ SIGNAL_DEFAULTS = {
     "atr_period": 14, "atr_stop_mult": 1.5, "atr_target_mult": 2.25,
     "macd_fast": 12, "macd_slow": 26, "macd_signal": 9, "use_macd": False,  # MACD line > signal confirms a BUY
     "vol_period": 20, "use_volume": False,             # last volume above its average confirms a BUY
-    "mode": "trend",                                   # "trend" (momentum) or "reversion" (buy oversold dips)
+    "mode": "trend",                                   # "trend" (momentum) | "reversion" (oversold dips) | "slowtrend" (low-turnover regime hold)
     "rsi_oversold": 30, "reversion_regime": True,      # reversion: BUY when RSI ≤ oversold (optionally only in an uptrend)
+    "use_vol_regime": False, "vol_regime_max": 0.05,   # volatility gating: only BUY when ATR/price ≤ ceiling (skip chaos)
 }
 
 
@@ -153,7 +154,18 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
     atr_val = atr(candles, p["atr_period"]) or price * 0.01  # absolute price units; small fallback
     trend_up = ema_fast > ema_slow
     regime_up = price > ema_regime     # higher-timeframe trend filter
-    if p["mode"] == "reversion":
+    if p["mode"] == "slowtrend":
+        # Low-turnover trend-following: hold while price is above the long regime EMA,
+        # exit when it drops below — no fast-EMA/RSI churn, no ATR trailing stop. The one
+        # family the literature says survives *gross*; the test is whether trading this
+        # rarely keeps ~1% round-trip fees from eating it. Exit is signal-driven
+        # (regime flip), so stop/target are unused here (backtest runs exit_on_signal).
+        if regime_up:
+            side, conf, stop, target = "BUY", min(1.0, 0.5 + (price / ema_regime - 1)), 0.0, 0.0
+        else:
+            side, conf, stop, target = "SELL", 0.5, 0.0, 0.0
+        reason = f"slowtrend: price {'>' if regime_up else '<='} EMA{p['ema_regime']}"
+    elif p["mode"] == "reversion":
         # Mean-reversion: buy oversold dips expecting a bounce back toward the mean
         # (optionally only when the higher-timeframe trend is still up — buy the dip,
         # don't catch a falling knife). The opposite instinct to the momentum mode.
@@ -175,6 +187,8 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
             vols = [float(c.get("volume") or 0) for c in candles]
             if len(vols) > p["vol_period"]:
                 confirms = confirms and vols[-1] >= sum(vols[-p["vol_period"] - 1:-1]) / p["vol_period"]
+        if p["use_vol_regime"]:                        # only trade when volatility is calm enough
+            confirms = confirms and atr_val / price <= p["vol_regime_max"]
         bull = regime_up and trend_up and r >= p["rsi_buy"] and confirms
         bear = (not trend_up) and r <= p["rsi_sell"]  # informational only — spot is long-only
         if bull:

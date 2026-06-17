@@ -39,12 +39,35 @@ REVERSION_GRID: dict[str, list] = {
     "min_confidence": [0.4],             # reversion confidence is inherently modest; don't over-gate
 }
 
+# Low-turnover trend-following (edge-hunt #5): hold while price is above a long regime
+# EMA, exit on the cross — minimal trades so ~1% round-trip fees don't eat the trend.
+# Run with ``exit_on_signal=True``; the long EMA is the only real knob.
+SLOWTREND_GRID: dict[str, list] = {
+    "mode": ["slowtrend"],
+    "ema_regime": [50, 100, 150, 200],   # long regime EMA (the trend filter)
+    "atr_trail_mult": [3.0],             # unused (slowtrend carries no stop) — kept for the shared signature
+    "min_confidence": [0.0],             # take every regime BUY
+}
+
+# Volatility-regime gating (edge-hunt #7): the momentum trend, but only allowed to enter
+# when ATR/price is below a ceiling (skip high-volatility chaos). A different *conditioning
+# variable* (volatility), not another price-direction indicator.
+VOLREGIME_GRID: dict[str, list] = {
+    "ema_regime": [50, 100],
+    "rsi_buy": [50, 55],
+    "atr_trail_mult": [2.0, 3.0],
+    "min_confidence": [0.5],
+    "use_vol_regime": [True],
+    "vol_regime_max": [0.02, 0.035, 0.05],   # ATR/price ceiling to trade under
+}
+
 # Which grid keys are signal-shape params (passed to analyze_candles) vs execution params.
-_SIGNAL_KEYS = {"ema_regime", "rsi_buy", "use_macd", "use_volume", "mode", "rsi_oversold", "reversion_regime"}
+_SIGNAL_KEYS = {"ema_regime", "rsi_buy", "use_macd", "use_volume", "mode", "rsi_oversold",
+                "reversion_regime", "use_vol_regime", "vol_regime_max"}
 
 
 def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float,
-         warmup: int, take_profit: bool) -> dict:
+         warmup: int, take_profit: bool, exit_on_signal: bool) -> dict:
     """Backtest one parameter combo, splitting signal params from execution params.
 
     Args:
@@ -54,6 +77,7 @@ def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float,
         start_cash: Starting cash for the slice.
         warmup: Bars to skip before trading.
         take_profit: Honour the signal's target as a take-profit exit (reversion).
+        exit_on_signal: Exit on a regime flip rather than a trailing stop (slowtrend).
 
     Returns:
         The ``backtest_market`` metrics dict for this combo.
@@ -67,6 +91,7 @@ def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float,
         start_cash=start_cash,
         warmup=warmup,
         take_profit=take_profit,
+        exit_on_signal=exit_on_signal,
     )
 
 
@@ -80,6 +105,7 @@ def walk_forward(
     fee_pct: float = 0.5,
     start_cash: float = 1000.0,
     take_profit: bool = False,
+    exit_on_signal: bool = False,
 ) -> dict:
     """Roll a train→test window across candles, optimising in-sample and scoring out-of-sample.
 
@@ -99,6 +125,8 @@ def walk_forward(
         start_cash: Notional starting cash per slice (returns are scale-free).
         take_profit: Pass through to the backtest (True for the reversion grid, which
             banks the bounce at its target instead of trailing).
+        exit_on_signal: Pass through to the backtest (True for the slowtrend grid, which
+            exits on the regime cross instead of a trailing stop).
 
     Returns:
         ``{n_windows, oos_return_pct, oos_buy_hold_pct, oos_trades, oos_win_rate,
@@ -116,11 +144,11 @@ def walk_forward(
     while start + train + test <= len(candles):
         train_slice = candles[start : start + train]
         best_combo, best_m = max(
-            ((c, _run(train_slice, c, fee_pct, start_cash, warmup, take_profit)) for c in combos),
+            ((c, _run(train_slice, c, fee_pct, start_cash, warmup, take_profit, exit_on_signal)) for c in combos),
             key=lambda cm: cm[1]["return_pct"],
         )
         test_slice = candles[start + train - warmup : start + train + test]  # warmup prefix + test bars
-        tm = _run(test_slice, best_combo, fee_pct, start_cash, warmup, take_profit)
+        tm = _run(test_slice, best_combo, fee_pct, start_cash, warmup, take_profit, exit_on_signal)
         eq_mult *= 1 + tm["return_pct"] / 100
         bh_mult *= 1 + tm["buy_hold_pct"] / 100
         oos_trades += tm["trades"]

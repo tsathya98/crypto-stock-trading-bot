@@ -79,16 +79,22 @@ net of fees — run this *before* trusting any of it:
 
 ```bash
 uv run python scripts/run_crypto_backtest.py            # single backtest: watchlist, 1h, 1000 bars
-uv run python scripts/run_walkforward.py --top 10 --mode trend   # honest OUT-OF-SAMPLE test, 10 coins, net of fees
+uv run python scripts/run_walkforward.py --top 10 --mode trend      # honest OUT-OF-SAMPLE test, 10 coins, net of fees
 uv run python scripts/run_walkforward.py --top 10 --mode reversion
-uv run python scripts/run_rotation.py --top 10                   # cross-sectional momentum rotation
+uv run python scripts/run_walkforward.py --top 10 --mode slowtrend  # low-turnover trend (hold above long EMA)
+uv run python scripts/run_walkforward.py --top 10 --mode volregime  # volatility-regime gating
+uv run python scripts/run_rotation.py --top 10                      # cross-sectional momentum rotation
 ```
 
-> **Does it actually have an edge? No (so far).** Tested out-of-sample across the 10 most-liquid
-> INR coins, net of fees — momentum, mean-reversion, and cross-sectional rotation all **lose**.
-> The disciplined search is the **`edge-hunt` skill**; the running verdict + a cited literature
-> review are in [`docs/research/`](docs/research/). The bot stays on **paper** until a hypothesis
-> actually clears the bar. Treat it as a learning/infra platform, not an income stream.
+> **Does it actually have an edge? No — and the search is now complete.** The fixed hypothesis
+> list is exhausted: six families tested out-of-sample across the 10 most-liquid INR coins, net of
+> fees — momentum, momentum+MACD/volume, mean-reversion, cross-sectional rotation, low-turnover
+> trend, and volatility-regime gating **all FAIL** (none both beats buy-and-hold *and* is
+> net-positive). Funding-rate and alternative-data are data-blocked (no free backtestable history).
+> The disciplined search is the **`edge-hunt` skill**; the full ledger + a cited literature review
+> are in [`docs/research/`](docs/research/), and the dashboard's **Strategy Lab** tab renders the
+> verdicts live. The bot stays on **paper** — treat it as a learning/infra platform, not an income
+> stream.
 
 **Watch it like Grafana** — a live local dashboard (Vite + React + Tailwind) reads the
 agent's state files (equity curve, open positions, trades, per-coin signals, orders) and its
