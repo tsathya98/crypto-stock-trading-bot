@@ -100,10 +100,12 @@ The "tireless brain" with **no LLM in the hot path**, so it runs forever for ~�
 selects the tick:
 
 - **`"hold"` (the default)** — buy-and-hold / DCA: when a round is due (`crypto_dca_every_hours`),
-  spread `crypto_dca_amount` equally across the top `crypto_dca_basket_n` most-liquid **non-pegged**
-  large-caps (`_PEGGED` excludes USDT/PAXG/XAUT-style tokens) and hold. **No stop-loss, no kill
-  switch** — holding through dips is the point, since walk-forward across 20 coins proved every
-  active strategy loses to buy-and-hold net of fees (`docs/research/edge-hunt-ledger.md`).
+  spread `crypto_dca_amount` equally across the basket and hold. The basket is `crypto_hold_markets`
+  (default **`"BTCINR,ETHINR"`** — the trusted big coins); empty falls back to auto-scanning the top
+  `crypto_dca_basket_n` most-liquid **non-pegged** large-caps (`_PEGGED` excludes USDT/PAXG/XAUT-style
+  tokens). **No stop-loss, no kill switch** — holding through dips is the point, since walk-forward
+  across 20 coins proved every active strategy loses to buy-and-hold net of fees
+  (`docs/research/edge-hunt-ledger.md`); even on BTC/ETH alone, nothing beat holding out-of-sample.
 - **`"signal"`** — the active loop: (1) **ATR trailing stop** ratchets up under the high-water mark
   and exits when breached; (2) **max-drawdown kill switch** halts + flattens if equity drops
   `crypto_max_drawdown_pct` from peak; (3) **enter** BUY signals (scanned or watchlist) within

@@ -125,10 +125,11 @@ uv run python scripts/run_claude_agent.py    # Brain B — Claude Opus + WebSear
 ```
 
 > **Brain A now defaults to `crypto_strategy="hold"`** — buy-and-hold / DCA, since the edge hunt
-> proved active trading loses to just holding. Each `crypto_dca_every_hours` (24h) it spreads
-> `crypto_dca_amount` (₹200) equally across the top `crypto_dca_basket_n` (3) most-liquid non-pegged
-> large-caps and holds — **no stop-loss, no kill switch** (riding through dips is the point). Set
-> `CRYPTO_STRATEGY=signal` in `.env` to switch back to the active EMA/RSI loop with trailing stops.
+> proved active trading loses to just holding (even on BTC/ETH alone, out-of-sample). Each
+> `crypto_dca_every_hours` (24h) it spreads `crypto_dca_amount` (₹200) equally across
+> `crypto_hold_markets` (default **`BTCINR,ETHINR`** — the safe big coins; empty = auto-scan the top
+> `crypto_dca_basket_n` liquid non-pegged large-caps) and holds — **no stop-loss, no kill switch**
+> (riding through dips is the point). Set `CRYPTO_STRATEGY=signal` to switch back to the active loop.
 
 Plus the dashboard in its own terminal:
 

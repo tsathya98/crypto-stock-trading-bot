@@ -68,6 +68,7 @@ def env(monkeypatch, tmp_path):
         monkeypatch.setattr(mod, "crypto_candle_interval", "5m")
         monkeypatch.setattr(mod, "crypto_scan_enabled", False)  # these tests exercise the watchlist path
         monkeypatch.setattr(mod, "crypto_strategy", "signal")   # default is "hold"; most tests cover the signal path
+        monkeypatch.setattr(mod, "crypto_hold_markets", "")      # hold tests opt into scan vs fixed explicitly
 
 
 async def test_tick_enters_on_buy_signal(env, monkeypatch):
@@ -164,6 +165,15 @@ async def test_tick_hold_dca_buys_top_nonpegged_basket(env, monkeypatch):
     bought = {a["market"] for a in summary["actions"] if a["action"] == "dca_buy"}
     assert bought == {"BTCINR", "ETHINR"}  # USDTINR is pegged → excluded
     assert summary["halted"] is False and "USDTINR" not in crypto_book.load_book()["open"]
+
+
+async def test_tick_hold_fixed_basket_overrides_scan(env, monkeypatch):
+    """A fixed crypto_hold_markets list is bought verbatim (the trusted big coins, no scan)."""
+    monkeypatch.setattr(crypto_loop.settings, "crypto_strategy", "hold")
+    monkeypatch.setattr(crypto_loop.settings, "crypto_hold_markets", "BTCINR,ETHINR")
+    summary = await crypto_loop.tick(_HoldClient(price=100.0))
+    bought = {a["market"] for a in summary["actions"] if a["action"] == "dca_buy"}
+    assert bought == {"BTCINR", "ETHINR"}
 
 
 async def test_tick_hold_skips_when_not_due(env, monkeypatch):

@@ -71,7 +71,11 @@ class Settings(BaseSettings):
     #   "hold"   — periodically buy the top-liquidity large-caps and hold; no signal
     #              churn and no stop-loss (riding through dips is the whole point).
     crypto_strategy: str = "hold"
-    crypto_dca_basket_n: int = 3          # top-liquidity large-caps to spread each DCA buy across
+    # Fixed DCA basket — the safest big coins. Empty falls back to auto-scanning the
+    # top crypto_dca_basket_n most-liquid non-pegged large-caps (which pulls in smaller
+    # alts like ZEC); a fixed list keeps the hold concentrated on what you trust.
+    crypto_hold_markets: str = "BTCINR,ETHINR"
+    crypto_dca_basket_n: int = 3          # top-liquidity large-caps when crypto_hold_markets is empty
     crypto_dca_amount: float = 200.0      # quote-currency invested per DCA round (split across the basket)
     crypto_dca_every_hours: float = 24.0  # hours between DCA buys
 

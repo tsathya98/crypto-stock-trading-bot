@@ -108,11 +108,14 @@ async def _tick_hold(client: CoinDCXClient) -> dict:
 
     if now_ms - state.get("last_dca_ts", 0) >= settings.crypto_dca_every_hours * 3_600_000 and book["cash"] > 1:
         quote = settings.crypto_quote
-        candidates = await liquid_markets(client, quote=quote, n=settings.crypto_dca_basket_n + 8)
-        basket = [(m, p) for m, p in candidates if m[: -len(quote)] not in _PEGGED][: settings.crypto_dca_basket_n]
+        if settings.crypto_hold_markets.strip():  # fixed basket (the trusted big coins)
+            basket = [m.strip().upper() for m in settings.crypto_hold_markets.split(",") if m.strip()]
+        else:                                     # else auto-scan top-liquidity non-pegged large-caps
+            candidates = await liquid_markets(client, quote=quote, n=settings.crypto_dca_basket_n + 8)
+            basket = [m for m, _ in candidates if m[: -len(quote)] not in _PEGGED][: settings.crypto_dca_basket_n]
         per_coin = min(min(settings.crypto_dca_amount, book["cash"]) / max(len(basket), 1),
                        settings.crypto_max_order_value) * _CASH_BUFFER
-        for market, _pair in basket:
+        for market in basket:
             if book["cash"] < per_coin or per_coin <= 0:
                 break
             price = float((await client.ticker(market)).get("last_price", 0))
@@ -257,8 +260,10 @@ async def run_loop() -> None:
     """
     mode = "DRY-RUN (paper)" if settings.crypto_dry_run else "LIVE (real money)"
     if settings.crypto_strategy == "hold":
-        plan = (f"HOLD/DCA — {settings.crypto_quote}{settings.crypto_dca_amount:.0f} across top "
-                f"{settings.crypto_dca_basket_n} liquid {settings.crypto_quote} every {settings.crypto_dca_every_hours:.0f}h")
+        basket = (settings.crypto_hold_markets.strip()
+                  or f"top {settings.crypto_dca_basket_n} liquid {settings.crypto_quote}")
+        plan = (f"HOLD/DCA — {settings.crypto_quote}{settings.crypto_dca_amount:.0f} across {basket} "
+                f"every {settings.crypto_dca_every_hours:.0f}h")
     else:
         plan = ("SIGNAL — " + (f"scan top {settings.crypto_scan_top_n}/{settings.crypto_scan_universe} liquid "
                 f"{settings.crypto_quote}" if settings.crypto_scan_enabled else f"watchlist {settings.crypto_watchlist}"))
