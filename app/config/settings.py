@@ -102,5 +102,17 @@ class Settings(BaseSettings):
     # Applied to both legs so realised PnL is net of fees, not gross.
     crypto_fee_pct: float = 0.5
 
+    # ----- Autonomous 24/7 loop (app/engine/crypto_loop.py) --------------------
+    # Deterministic (no LLM): each tick scans the watchlist, enters BUY signals,
+    # and manages trailing-stop / target / kill-switch exits. Honours dry-run +
+    # the value cap, so it is paper-safe until crypto_dry_run is flipped off.
+    crypto_watchlist: str = "BTCINR,ETHINR,SOLINR"  # comma-separated markets to scan
+    crypto_loop_interval: float = 300.0             # seconds between ticks (5 min)
+    crypto_candle_interval: str = "5m"              # candle size the signal reads
+    crypto_min_confidence: float = 0.6              # only act on signals at/above this
+    crypto_max_positions: int = 2                   # max concurrent open positions
+    crypto_trail_pct: float = 3.0                   # trailing-stop distance below the high-water mark
+    crypto_max_drawdown_pct: float = 10.0           # kill switch: halt+flatten if equity drops this % from peak
+
 
 settings = Settings()

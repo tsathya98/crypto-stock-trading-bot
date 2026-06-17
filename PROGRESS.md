@@ -40,6 +40,18 @@ before a single rupee goes live.
   flows through it; `get_positions` MCP tool marks to live prices. Persists to
   `data/crypto/positions.json` + `data/crypto/equity.json` (the JSON the frontend will read).
   Fees netted on both legs (`crypto_fee_pct`). Module 100% covered. (Phase C1 #2)
+- ✅ **Autonomous 24/7 loop** (`app/engine/crypto_loop.py`, `scripts/run_crypto_agent.py`) —
+  **deterministic, no LLM in the hot path** (so it costs ~₹0 to run forever, the only sane
+  design at ₹1,100). Each tick: manage **trailing-stop / take-profit exits** → **max-drawdown
+  kill switch** (halt + flatten) → scan the watchlist and enter BUY signals within slot/cash/cap
+  limits. Routes every order through the same guarded `execute_order`, so it is **paper-safe
+  until `crypto_dry_run` is flipped off**. State in `data/crypto/agent.json`. Verified against
+  live CoinDCX data. (Phase C2 #3–#4 + Phase C5 #9 deterministic variant)
+- ✅ **Refactor for reuse** — extracted the signal (`crypto_signal.analyze_candles`) and the
+  guarded order path (`crypto_trader.execute_order` + market cache) out of `mcp_server.py`, so
+  the MCP tools and the loop share one implementation. MCP server is now thin wrappers.
+- ✅ **234 tests pass** (was 175). New: `crypto_book`, `crypto_signal`, `crypto_trader`,
+  `crypto_loop` test files; book/signal 100%, trader 96%, loop 96%.
 
 ---
 
@@ -70,11 +82,11 @@ before a single rupee goes live.
       **Next: item #1 (backtest harness) can now replay candles through `_analyze` → this book.**
 
 ### Phase C2 — Risk controls (before going live)
-- [ ] **3. Local trailing stop + take-profit.** Poll price; on trigger fire a market/limit
-      exit. *Borrow Freqtrade's 5 stoploss modes (static / trailing / trailing+positive /
-      after-offset / custom).* Effort: Med.
-- [ ] **4. Max-drawdown kill switch.** One file flag halts trading if equity drops X% from
-      peak. *Borrow Freqtrade `max_drawdown` protection.* Effort: Low.
+- [x] **3. Local trailing stop + take-profit.** ✅ In `crypto_loop.tick`: a trailing stop
+      ratchets up under the high-water mark (`crypto_trail_pct`) and fires a market exit on a
+      stop or target hit. (Static/positive-offset modes not yet split out.)
+- [x] **4. Max-drawdown kill switch.** ✅ `crypto_loop` halts + flattens all positions if
+      equity drops `crypto_max_drawdown_pct` from its peak (persisted in `agent.json`).
 
 ### Phase C3 — Signal & sizing quality
 - [ ] **5. HTF trend filter + richer indicators** (MACD, ATR-based stops, volume). Extend
@@ -90,12 +102,14 @@ before a single rupee goes live.
 - [ ] **8. Multi-symbol scanning** — rank `analyze()` across a watchlist; act on the best.
 
 ### Phase C5 — 24/7 loop + frontend (last; needs cost rails)
-- [ ] **9. Autonomous loop** ("Ralph" pattern). Sleep-based (check every 5–15 min or on
-      candle close — **do NOT spin continuously**, Opus burns the budget). External
-      markdown/JSON state per iteration. *Borrow `continuous-claude` / `ralph-claude-code`.*
-- [ ] **10. Cost & runaway rails.** `--max-cost` + `--max-duration` + rate limit + circuit
-      breaker (3 no-progress / 5 identical-error) + external watchdog. **Layer multiple —
-      ralph #113 shows a single exit-gate can fail.**
+- [x] **9. Autonomous loop.** ✅ Built as a **deterministic** sleep-based loop
+      (`crypto_loop.run_loop`, `crypto_loop_interval`, default 5 min) with JSON state per tick
+      (`agent.json`). **Chose deterministic over the Claude/"Ralph" LLM loop** — at ₹1,100 an
+      Opus-driven loop's API cost dwarfs the capital (see research report). Resilient: a failed
+      tick is logged and the loop continues.
+- [~] **10. Cost & runaway rails.** Largely **N/A** for the deterministic loop (no per-tick LLM
+      spend). Done: resilient tick (won't die on one error), kill switch, value cap. Not done:
+      external watchdog / max-runtime gate. Revisit only if a Claude-driven loop is ever added.
 - [ ] **11. No-backend frontend.** Static dashboard reads `positions.json` / `equity.json`
       / `orders.json`. Surface cost via a `claude-dashboard`-style file reader (display
       only; the hard cap is `--max-cost`).

@@ -38,16 +38,18 @@ class CoinDCXError(RuntimeError):
 class CoinDCXClient:
     """Async client for CoinDCX public market data and signed trading calls."""
 
-    def __init__(self, api_key: str = "", api_secret: str = "") -> None:
+    def __init__(self, api_key: str | None = None, api_secret: str | None = None) -> None:
         """Create the client.
 
         Args:
-            api_key: CoinDCX API key. Falls back to ``settings.coindcx_api_key``.
-            api_secret: CoinDCX API secret. Falls back to settings. Only needed
-                for private (balance/order) calls; public data works without it.
+            api_key: CoinDCX API key. When ``None`` (the default), falls back to
+                ``settings.coindcx_api_key``; pass ``""`` to force "no key" (the
+                private-call guard then raises rather than silently using settings).
+            api_secret: CoinDCX API secret. Same fallback as ``api_key``. Only
+                needed for private (balance/order) calls; public data works without it.
         """
-        self.api_key = api_key or settings.coindcx_api_key
-        self.api_secret = api_secret or settings.coindcx_api_secret
+        self.api_key = settings.coindcx_api_key if api_key is None else api_key
+        self.api_secret = settings.coindcx_api_secret if api_secret is None else api_secret
         self._client = httpx.AsyncClient(timeout=HTTP_TIMEOUT)
 
     @staticmethod

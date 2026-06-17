@@ -1,98 +1,45 @@
-"""Tests for mcp_server.py — the signal analyzer and the guarded order tool."""
+"""Tests for mcp_server.py — the thin MCP tool wrappers over the shared engine."""
 
-from unittest.mock import AsyncMock, MagicMock
-
-import pytest
+from unittest.mock import AsyncMock
 
 import mcp_server
-from app.engine import crypto_book
-from app.engine.coindcx import CoinDCXError
-
-
-def _candles(closes):
-    """OHLCV dicts (oldest first) with a small range around each close."""
-    return [{"open": c, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": 1} for c in closes]
-
-
-@pytest.mark.parametrize(
-    "closes,expected",
-    [
-        ([100.0] * 10, "FLAT"),                          # too little history
-        ([100.0] * 30, "FLAT"),                          # flat trend + neutral RSI
-        ([100.0 + i for i in range(30)], "BUY"),         # rising -> trend up + RSI 100
-        ([100.0 - i for i in range(30)], "SELL"),        # falling -> trend down + RSI 0
-    ],
-)
-def test_analyze_side(closes, expected):
-    """The fused EMA/RSI read maps trend+momentum agreement to a side."""
-    assert mcp_server._analyze(_candles(closes))["side"] == expected
+from app.engine import crypto_book, crypto_trader
 
 
 class _FakeClient:
-    """Stand-in CoinDCX client for the place_order tool."""
+    """Stand-in CoinDCX client for the MCP tools."""
 
     def __init__(self, *_a, **_k):
         self.ticker = AsyncMock(return_value={"last_price": "100"})
         self.place_order = AsyncMock(return_value={"orders": [{"id": "abc"}]})
         self.markets = AsyncMock(return_value=[
-            {"coindcx_name": "BTCINR", "pair": "I-BTC_INR",
-             "min_quantity": 0.0001, "min_notional": 10},
+            {"coindcx_name": "BTCINR", "pair": "I-BTC_INR", "min_quantity": 0.0001, "min_notional": 10},
         ])
         self.close = AsyncMock()
 
 
-def _patch_order_env(monkeypatch, tmp_path, fake, *, dry_run, cap):
-    """Wire mcp_server to a fake client + temp log + settings for an order test."""
-    monkeypatch.setattr(mcp_server, "CoinDCXClient", lambda *a, **k: fake)
-    monkeypatch.setattr(mcp_server, "ORDER_LOG", tmp_path / "orders.json")
-    monkeypatch.setattr(mcp_server, "_markets", {})  # reset module cache between tests
-    monkeypatch.setattr(mcp_server.settings, "crypto_dry_run", dry_run)
-    monkeypatch.setattr(mcp_server.settings, "crypto_max_order_value", cap)
+def _wire(monkeypatch, tmp_path):
+    """Point the tools at a fake client + temp log/book, dry-run on."""
+    monkeypatch.setattr(mcp_server, "CoinDCXClient", _FakeClient)
+    monkeypatch.setattr(crypto_trader, "ORDER_LOG", tmp_path / "orders.json")
+    monkeypatch.setattr(crypto_trader, "_markets", {})
+    monkeypatch.setattr(crypto_trader.settings, "crypto_dry_run", True)
     monkeypatch.setattr(crypto_book, "POSITIONS_PATH", tmp_path / "positions.json")
     monkeypatch.setattr(crypto_book, "EQUITY_PATH", tmp_path / "equity.json")
+    monkeypatch.setattr(crypto_book.settings, "crypto_paper_cash", 1000.0)
+    monkeypatch.setattr(crypto_book.settings, "crypto_fee_pct", 0.0)
 
 
-async def test_place_order_dry_run_simulates(monkeypatch, tmp_path):
-    """Dry-run mode logs a simulated fill and never calls the live endpoint."""
-    fake = _FakeClient()
-    _patch_order_env(monkeypatch, tmp_path, fake, dry_run=True, cap=500.0)
+async def test_place_order_delegates_dry_run(monkeypatch, tmp_path):
+    """place_order routes through the guarded path and simulates the fill."""
+    _wire(monkeypatch, tmp_path)
     out = await mcp_server.place_order("BTCINR", "buy", 1.0)
-    assert out["status"] == "simulated" and out["order"] is None
-    fake.place_order.assert_not_called()
+    assert out["status"] == "simulated" and out["position"]["action"] == "buy"
 
 
-async def test_place_order_cap_blocks(monkeypatch, tmp_path):
-    """An order valued above the cap is rejected before any live call."""
-    fake = _FakeClient()
-    _patch_order_env(monkeypatch, tmp_path, fake, dry_run=False, cap=50.0)
-    with pytest.raises(CoinDCXError):
-        await mcp_server.place_order("BTCINR", "buy", 1.0)  # 1 * 100 = 100 > 50
-    fake.place_order.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    "side,qty,otype,price",
-    [
-        ("hold", 1.0, "market_order", 0.0),       # bad side
-        ("buy", 0.0, "market_order", 0.0),        # non-positive qty
-        ("buy", 1.0, "stop_order", 0.0),          # bad order type
-        ("buy", 1.0, "limit_order", 0.0),         # limit without price
-        ("buy", 0.00001, "market_order", 0.0),    # below min_quantity (0.0001)
-    ],
-)
-async def test_place_order_rejects_bad_input(monkeypatch, tmp_path, side, qty, otype, price):
-    """Input validation and the exchange minimum block before any live call."""
-    fake = _FakeClient()
-    _patch_order_env(monkeypatch, tmp_path, fake, dry_run=False, cap=500.0)
-    with pytest.raises(CoinDCXError):
-        await mcp_server.place_order("BTCINR", side, qty, otype, price)
-    fake.place_order.assert_not_called()
-
-
-async def test_place_order_live_places(monkeypatch, tmp_path):
-    """With dry-run off and within the cap, the live order endpoint is called."""
-    fake = _FakeClient()
-    _patch_order_env(monkeypatch, tmp_path, fake, dry_run=False, cap=500.0)
-    out = await mcp_server.place_order("btcinr", "buy", 1.0)  # lowercase normalised
-    assert out["status"] == "placed"
-    fake.place_order.assert_awaited_once()
+async def test_get_positions_returns_book_view(monkeypatch, tmp_path):
+    """get_positions marks the open book and returns equity/PnL."""
+    _wire(monkeypatch, tmp_path)
+    await mcp_server.place_order("BTCINR", "buy", 1.0)  # opens 1 @ 100, cash 900
+    view = await mcp_server.get_positions()
+    assert view["equity"] == 1000.0 and view["open"][0]["market"] == "BTCINR"

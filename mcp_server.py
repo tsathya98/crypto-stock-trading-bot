@@ -4,13 +4,12 @@ Run locally; Claude Code connects over stdio and calls these tools to read the
 market, reason over a fused EMA/RSI signal, and place spot orders on CoinDCX.
 Your keys stay in ``.env`` and never leave the machine.
 
-Defence in depth (mirrors the stock bot's live-order guards):
-  1. ``crypto_dry_run`` is True by default — ``place_order`` simulates the fill
-     and never touches the live endpoint until you flip it off in ``.env``.
-  2. Every order's value is capped at ``crypto_max_order_value`` (quote ccy).
-  3. The key itself should be created withdrawal-OFF; the trading API has no
-     withdrawal endpoint, so funds can never leave the exchange via this bot.
-  4. Every attempt (dry or live) is appended to ``data/crypto/orders.json``.
+The signal (``app/engine/crypto_signal.py``), the guarded order path
+(``app/engine/crypto_trader.py``), and the paper book
+(``app/engine/crypto_book.py``) are shared with the autonomous loop — these
+tools are thin wrappers so the manual (Claude-driven) and automated paths behave
+identically. Defence in depth (dry-run default, value cap, audit log,
+withdrawal-off key) lives in ``crypto_trader``.
 
 Register it with Claude Code (~/.claude/.mcp.json or `.mcp.json` in the repo):
 
@@ -22,110 +21,16 @@ Register it with Claude Code (~/.claude/.mcp.json or `.mcp.json` in the repo):
 """
 
 import json
-import time
-from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
 from app.config.settings import settings
-from app.engine.coindcx import CoinDCXClient, CoinDCXError
-from app.engine.crypto_book import load_book, mark, record_fill
-from app.strategies.base import ema, rsi
+from app.engine.coindcx import CoinDCXClient
+from app.engine.crypto_book import load_book, mark
+from app.engine.crypto_signal import analyze_candles
+from app.engine.crypto_trader import ORDER_LOG, execute_order, pair_for
 
 mcp = FastMCP("coindcx")
-
-ORDER_LOG = settings.data_dir / "crypto" / "orders.json"
-_markets: dict[str, dict] = {}  # coindcx_name (e.g. BTCINR) -> full market-detail row
-
-
-async def _market_row(client: CoinDCXClient, market: str) -> dict:
-    """Return the cached market-detail row for a market symbol (e.g. BTCINR).
-
-    Populates the cache from ``markets_details`` on first use, then serves it for
-    pair-code resolution and min-size checks.
-
-    Args:
-        client: An open CoinDCX client.
-        market: Market symbol as used for orders/ticker, e.g. ``"BTCINR"``.
-
-    Returns:
-        The market-detail dict (carries ``pair``, ``min_quantity``, ``min_notional``).
-
-    Raises:
-        CoinDCXError: If the market is not found in the exchange's market list.
-    """
-    if not _markets:
-        for row in await client.markets():
-            name = row.get("coindcx_name")
-            if name:
-                _markets[name] = row
-    row = _markets.get(market)
-    if row is None:
-        raise CoinDCXError(f"unknown market {market!r} — call get_markets to list valid ones")
-    return row
-
-
-async def _pair_for(client: CoinDCXClient, market: str) -> str:
-    """Resolve a market symbol (BTCINR) to its public candles pair (I-BTC_INR)."""
-    return (await _market_row(client, market))["pair"]
-
-
-def _analyze(candles: list[dict]) -> dict:
-    """Fuse trend (EMA 9/21) and momentum (RSI 14) into a directional signal.
-
-    Args:
-        candles: OHLCV dicts, oldest first (>= 22 needed for a real read).
-
-    Returns:
-        ``{price, ema9, ema21, rsi, side, score, confidence, stop, target,
-        reason}``. ``side`` is BUY/SELL/FLAT; ``confidence`` reflects how much
-        trend and momentum agree.
-    """
-    closes = [float(c["close"]) for c in candles if float(c.get("close") or 0) > 0]
-    if len(closes) < 22:
-        return {"side": "FLAT", "confidence": 0.0, "reason": "insufficient history"}
-    price = closes[-1]
-    ema9, ema21, r = ema(closes, 9), ema(closes, 21), rsi(closes, 14)
-    trend_up = ema9 > ema21
-    mom_up = r >= 55
-    mom_down = r <= 45
-    # Volatility from recent candle ranges — drives the stop distance.
-    recent = [c for c in candles[-14:] if float(c.get("close") or 0) > 0]
-    vol = sum((float(c["high"]) - float(c["low"])) / float(c["close"]) for c in recent) / len(recent)
-    bull = trend_up and mom_up
-    bear = (not trend_up) and mom_down
-    if bull:
-        side, conf = "BUY", min(1.0, 0.5 + (r - 55) / 90 + abs(ema9 - ema21) / price)
-        stop, target = price * (1 - 1.5 * vol), price * (1 + 2.25 * vol)
-    elif bear:
-        side, conf = "SELL", min(1.0, 0.5 + (45 - r) / 90 + abs(ema9 - ema21) / price)
-        stop, target = price * (1 + 1.5 * vol), price * (1 - 2.25 * vol)
-    else:
-        # Trend and momentum disagree → low-conviction, no trade.
-        side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
-    return {
-        "price": round(price, 4),
-        "ema9": round(ema9, 4),
-        "ema21": round(ema21, 4),
-        "rsi": round(r, 1),
-        "side": side,
-        "confidence": round(conf, 2),
-        "stop": round(stop, 4),
-        "target": round(target, 4),
-        "reason": f"EMA9 {'>' if trend_up else '<='} EMA21, RSI {r:.0f}",
-    }
-
-
-def _log_order(record: dict) -> None:
-    """Append one order attempt (dry or live) to the audit log.
-
-    Args:
-        record: The order record to persist.
-    """
-    ORDER_LOG.parent.mkdir(parents=True, exist_ok=True)
-    log = json.loads(ORDER_LOG.read_text()) if ORDER_LOG.exists() else []
-    log.append(record)
-    ORDER_LOG.write_text(json.dumps(log, indent=2))
 
 
 @mcp.tool()
@@ -137,7 +42,7 @@ async def get_markets(quote: str = "") -> list[dict]:
             use ``crypto_quote`` from settings.
 
     Returns:
-        Compact rows ``{market, base, quote, min_quantity}`` for each pair.
+        Compact rows ``{market, base, quote, min_quantity, min_notional}``.
     """
     quote = (quote or settings.crypto_quote).upper()
     client = CoinDCXClient()
@@ -195,17 +100,17 @@ async def analyze(market: str, interval: str = "5m") -> dict:
         interval: Candle interval (1m/5m/15m/1h/1d). Default 5m.
 
     Returns:
-        The signal dict from the analyzer (side, confidence, stop, target, ...),
-        with ``market`` and ``interval`` echoed back.
+        The signal dict (side, confidence, stop, target, ...) with ``market``
+        and ``interval`` echoed back.
     """
     market = market.upper()
     client = CoinDCXClient()
     try:
-        pair = await _pair_for(client, market)
+        pair = await pair_for(client, market)
         candles = await client.candles(pair, interval=interval, limit=120)
     finally:
         await client.close()
-    return {"market": market, "interval": interval, **_analyze(candles)}
+    return {"market": market, "interval": interval, **analyze_candles(candles)}
 
 
 @mcp.tool()
@@ -246,65 +151,16 @@ async def place_order(
         side: ``"buy"`` or ``"sell"``.
         quantity: Amount of the base asset to trade.
         order_type: ``"market_order"`` or ``"limit_order"``.
-        price: Limit price (required for limit orders; for market orders it is
-            only used to value the order against the cap — omit to fetch the
-            live last price).
+        price: Limit price (required for limit orders; for market orders it only
+            values the order against the cap — omit to fetch the live last price).
 
     Returns:
-        ``{status, dry_run, market, side, quantity, value, order}`` where
-        ``status`` is ``simulated`` (dry run) or ``placed`` (live).
-
-    Raises:
-        CoinDCXError: If the order value exceeds the cap.
+        The order record from ``crypto_trader.execute_order`` (status, value,
+        dry_run, the paper-book position result, and the live order if placed).
     """
-    side, market = side.lower(), market.upper()
-    if side not in ("buy", "sell"):
-        raise CoinDCXError(f"side must be 'buy' or 'sell', got {side!r}")
-    if quantity <= 0:
-        raise CoinDCXError("quantity must be positive")
-    if order_type not in ("market_order", "limit_order"):
-        raise CoinDCXError(f"order_type must be 'market_order' or 'limit_order', got {order_type!r}")
-    if order_type == "limit_order" and price <= 0:
-        raise CoinDCXError("a limit_order needs a positive price")
     client = CoinDCXClient()
     try:
-        row = await _market_row(client, market)
-        min_qty = float(row.get("min_quantity") or 0)
-        if min_qty and quantity < min_qty:
-            raise CoinDCXError(f"quantity {quantity} is below {market}'s minimum {min_qty}")
-        ref_price = price or float((await client.ticker(market)).get("last_price", 0))
-        value = quantity * ref_price
-        min_notional = float(row.get("min_notional") or 0)
-        if min_notional and value < min_notional:
-            raise CoinDCXError(
-                f"order value {value:.2f} is below {market}'s minimum notional {min_notional}"
-            )
-        if value > settings.crypto_max_order_value:
-            raise CoinDCXError(
-                f"order value {value:.2f} exceeds cap {settings.crypto_max_order_value:.2f} "
-                f"({settings.crypto_quote}) — lower the quantity or raise crypto_max_order_value"
-            )
-        record = {
-            "ts": int(time.time() * 1000),
-            "market": market,
-            "side": side,
-            "quantity": quantity,
-            "order_type": order_type,
-            "ref_price": ref_price,
-            "value": round(value, 2),
-            "dry_run": settings.crypto_dry_run,
-        }
-        if settings.crypto_dry_run:
-            record["status"] = "simulated"
-            record["position"] = record_fill(market, side, quantity, ref_price)
-            _log_order(record)
-            return {**record, "order": None}
-        order = await client.place_order(market, side, quantity, order_type, price)
-        record["status"] = "placed"
-        record["order"] = order
-        record["position"] = record_fill(market, side, quantity, ref_price)
-        _log_order(record)
-        return record
+        return await execute_order(client, market, side, quantity, order_type, price)
     finally:
         await client.close()
 

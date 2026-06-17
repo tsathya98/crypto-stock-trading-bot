@@ -36,6 +36,7 @@ uv sync
 # --- Crypto agent (primary) ---
 uv run python mcp_server.py                 # run the CoinDCX MCP server (Claude connects over stdio)
 #   .mcp.json auto-registers it with Claude Code in this folder.
+uv run python scripts/run_crypto_agent.py   # run the autonomous 24/7 loop (deterministic, paper-safe by default)
 
 # Tests
 uv run pytest                                            # full suite
@@ -76,13 +77,38 @@ Full endpoint/signing reference: `.claude/skills/coindcx-api/SKILL.md`.
 ### MCP server (`mcp_server.py`, FastMCP over stdio)
 The tools Claude calls: `get_markets`, `get_ticker`, `analyze`, `get_balance`,
 `place_order`, `get_open_orders`, `cancel_order`, `get_positions`, `trade_log`. Run with
-`uv run python mcp_server.py`; `.mcp.json` registers it with Claude Code.
-- `_pair_for(client, market)` maps a **market symbol** (`BTCINR`, used by orders/ticker)
-  to the **public candles pair code** (`I-BTC_INR`) via a cached `markets_details`
-  lookup. **These are different namespaces** — the #1 candles bug is passing the market
-  symbol where the pair code is needed.
+`uv run python mcp_server.py`; `.mcp.json` registers it with Claude Code. The tools are thin
+wrappers over the shared core (signal / trader / book) below.
+- `crypto_trader.pair_for(client, market)` maps a **market symbol** (`BTCINR`, used by
+  orders/ticker) to the **public candles pair code** (`I-BTC_INR`) via a cached
+  `markets_details` lookup. **These are different namespaces** — the #1 candles bug is
+  passing the market symbol where the pair code is needed.
 
-### Signal logic (`mcp_server._analyze`) — deterministic, reuses `strategies.base`
+### Shared core (so the MCP tools and the loop behave identically)
+Three engine modules are shared between the manual (Claude/MCP) and automated paths — the
+MCP tools are thin wrappers over them, **don't duplicate this logic**:
+- **`crypto_signal.analyze_candles`** — the deterministic EMA/RSI signal (below).
+- **`crypto_trader.execute_order`** — the one guarded order path (dry-run, value cap, exchange
+  minimums, audit log, paper-book fill). Takes an open client so a loop tick reuses one
+  connection. `is_exit=True` skips the cap/minimums so a position can always be flattened.
+  Also owns the markets cache + `market_row`/`pair_for`.
+- **`crypto_book`** — the paper position & PnL book (below).
+
+### Autonomous 24/7 loop (`crypto_loop.py`, `scripts/run_crypto_agent.py`)
+The deterministic "tireless brain" — **no LLM in the hot path**, so it runs forever for ~₹0
+(the only sane design at ₹1,100; a Claude-driven loop's API cost dwarfs the capital). Each
+`tick`: (1) manage exits — a **trailing stop** ratchets up under the high-water mark
+(`crypto_trail_pct`) and fires a market exit on a stop/target hit; (2) **max-drawdown kill
+switch** — halt + flatten if equity drops `crypto_max_drawdown_pct` from its peak; (3) **enter**
+BUY signals from the watchlist within slot/cash/cap limits. **Spot is long-only** — the loop
+opens on BUY and exits via stops/targets/kill-switch; it never shorts (a SELL signal just means
+"don't hold"). Every order routes through `execute_order`, so it is **paper-safe until
+`crypto_dry_run` is flipped off**. State persists to `data/crypto/agent.json`; `run_loop` sleeps
+`crypto_loop_interval` between ticks and survives a failed tick. Loop knobs:
+`crypto_watchlist`, `crypto_loop_interval`, `crypto_min_confidence`, `crypto_max_positions`,
+`crypto_trail_pct`, `crypto_max_drawdown_pct`.
+
+### Signal logic (`crypto_signal.analyze_candles`) — deterministic, reuses `strategies.base`
 Pure function over candle dicts (oldest first), so the same candles always yield the same
 signal (unit-tested, backtestable). Fuses **trend** (EMA9 vs EMA21, via
 `strategies.base.ema`) and **momentum** (RSI 14, via `strategies.base.rsi`):
@@ -91,10 +117,10 @@ signal (unit-tested, backtestable). Fuses **trend** (EMA9 vs EMA21, via
 - `confidence` scales with trend/momentum agreement.
 - `stop`/`target` sized from recent candle-range volatility (target ≈ 1.5× stop distance).
 **Reuse `ema`/`rsi` from `app/strategies/base.py` — don't re-implement them.** Widening
-the "eyes" (MACD, Bollinger, volume, multi-timeframe) means extending `_analyze`, not
+the "eyes" (MACD, Bollinger, volume, multi-timeframe) means extending `analyze_candles`, not
 adding a chart scraper.
 
-### Order safety model (`place_order` tool) — defense in depth
+### Order safety model (`crypto_trader.execute_order`) — defense in depth
 Mirrors the stock `live_broker` philosophy:
 1. `settings.crypto_dry_run=True` by default → the fill is **simulated**, the live
    endpoint is never called. Flip to False only after a clean rehearsal.
@@ -108,8 +134,10 @@ test (CoinDCX has no testnet) before letting Claude loop.
 
 ### Crypto settings (`app/config/settings.py`)
 `coindcx_api_key`, `coindcx_api_secret`, `crypto_dry_run` (True), `crypto_max_order_value`
-(500, quote ccy), `crypto_quote` ("INR"). All overridable in `.env` (see `.env.example`).
-Market symbols are CoinDCX names like `BTCINR`, `ETHINR`, `BTCUSDT`.
+(500, quote ccy), `crypto_quote` ("INR"), `crypto_paper_cash` (1100), `crypto_fee_pct` (0.5).
+Loop knobs: `crypto_watchlist`, `crypto_loop_interval` (300s), `crypto_min_confidence` (0.6),
+`crypto_max_positions` (2), `crypto_trail_pct` (3.0), `crypto_max_drawdown_pct` (10.0). All
+overridable in `.env`. Market symbols are CoinDCX names like `BTCINR`, `ETHINR`, `BTCUSDT`.
 
 ### Paper position & PnL book (`app/engine/crypto_book.py`)
 The crypto analogue of the stock `reco/portfolio.py`. A **long-only spot** paper book
