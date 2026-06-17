@@ -48,47 +48,72 @@ def rsi(values: list[float], period: int = 14) -> float:
     return 100.0 - 100.0 / (1.0 + rs)
 
 
+def atr(candles: list[dict], period: int = 14) -> float:
+    """Average True Range over the last ``period`` candles (absolute price units).
+
+    Args:
+        candles: OHLCV dicts, oldest first; needs at least ``period + 1``.
+        period: ATR lookback.
+
+    Returns:
+        The ATR value, or 0.0 on insufficient history.
+    """
+    if len(candles) < period + 1:
+        return 0.0
+    trs = []
+    for prev, cur in zip(candles[-period - 1:-1], candles[-period:]):
+        high, low, prev_close = float(cur["high"]), float(cur["low"]), float(prev["close"])
+        trs.append(max(high - low, abs(high - prev_close), abs(low - prev_close)))
+    return sum(trs) / period
+
+
 def analyze_candles(candles: list[dict]) -> dict:
     """Fuse trend (EMA 9/21) and momentum (RSI 14) into a directional signal.
 
+    Three gates must agree to go long (the regime filter is what the first
+    version lacked — it kept buying into downtrends and lost to buy-and-hold):
+      1. **Regime** — price above the EMA50 (only trade with the higher trend).
+      2. **Trend** — EMA9 above EMA21.
+      3. **Momentum** — RSI(14) ≥ 55.
+    Stops/targets are **ATR-based** (volatility-aware), not raw candle range.
+
     Args:
-        candles: OHLCV dicts, oldest first (>= 22 needed for a real read).
+        candles: OHLCV dicts, oldest first (>= 50 needed for the EMA50 regime).
 
     Returns:
-        ``{price, ema9, ema21, rsi, side, score, confidence, stop, target,
-        reason}``. ``side`` is BUY/SELL/FLAT; ``confidence`` reflects how much
-        trend and momentum agree. On thin history, ``{side: FLAT, ...}``.
+        ``{price, ema9, ema21, ema50, rsi, atr, side, confidence, stop, target,
+        reason}``. ``side`` is BUY/SELL/FLAT; ``confidence`` reflects how much the
+        gates agree. On thin history, ``{side: FLAT, ...}``.
     """
     closes = [float(c["close"]) for c in candles if float(c.get("close") or 0) > 0]
-    if len(closes) < 22:
+    if len(closes) < 50:
         return {"side": "FLAT", "confidence": 0.0, "reason": "insufficient history"}
     price = closes[-1]
-    ema9, ema21, r = ema(closes, 9), ema(closes, 21), rsi(closes, 14)
+    ema9, ema21, ema50, r = ema(closes, 9), ema(closes, 21), ema(closes, 50), rsi(closes, 14)
+    atr_val = atr(candles, 14) or price * 0.01  # absolute price units; small fallback
     trend_up = ema9 > ema21
-    mom_up = r >= 55
-    mom_down = r <= 45
-    # Volatility from recent candle ranges — drives the stop distance.
-    recent = [c for c in candles[-14:] if float(c.get("close") or 0) > 0]
-    vol = sum((float(c["high"]) - float(c["low"])) / float(c["close"]) for c in recent) / len(recent)
-    bull = trend_up and mom_up
-    bear = (not trend_up) and mom_down
+    regime_up = price > ema50          # higher-timeframe trend filter
+    bull = regime_up and trend_up and r >= 55
+    bear = (not trend_up) and r <= 45  # informational only — spot is long-only
     if bull:
-        side, conf = "BUY", min(1.0, 0.5 + (r - 55) / 90 + abs(ema9 - ema21) / price)
-        stop, target = price * (1 - 1.5 * vol), price * (1 + 2.25 * vol)
+        side, conf = "BUY", min(1.0, 0.4 + (r - 55) / 90 + abs(ema9 - ema21) / price)
+        stop, target = price - 1.5 * atr_val, price + 2.25 * atr_val   # R:R ≈ 1.5
     elif bear:
-        side, conf = "SELL", min(1.0, 0.5 + (45 - r) / 90 + abs(ema9 - ema21) / price)
-        stop, target = price * (1 + 1.5 * vol), price * (1 - 2.25 * vol)
+        side, conf = "SELL", min(1.0, 0.4 + (45 - r) / 90 + abs(ema9 - ema21) / price)
+        stop, target = price + 1.5 * atr_val, price - 2.25 * atr_val
     else:
-        # Trend and momentum disagree → low-conviction, no trade.
         side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
     return {
         "price": round(price, 4),
         "ema9": round(ema9, 4),
         "ema21": round(ema21, 4),
+        "ema50": round(ema50, 4),
         "rsi": round(r, 1),
+        "atr": round(atr_val, 4),
         "side": side,
         "confidence": round(conf, 2),
         "stop": round(stop, 4),
         "target": round(target, 4),
-        "reason": f"EMA9 {'>' if trend_up else '<='} EMA21, RSI {r:.0f}",
+        "reason": f"{'above' if regime_up else 'below'} EMA50, "
+                  f"EMA9 {'>' if trend_up else '<='} EMA21, RSI {r:.0f}",
     }

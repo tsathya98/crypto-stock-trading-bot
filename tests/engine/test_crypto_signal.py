@@ -13,10 +13,10 @@ def _candles(closes):
 @pytest.mark.parametrize(
     "closes,expected",
     [
-        ([100.0] * 10, "FLAT"),                          # too little history
-        ([100.0] * 30, "FLAT"),                          # flat trend + neutral RSI
-        ([100.0 + i for i in range(30)], "BUY"),         # rising -> trend up + RSI 100
-        ([100.0 - i for i in range(30)], "SELL"),        # falling -> trend down + RSI 0
+        ([100.0] * 10, "FLAT"),                          # too little history (< 50)
+        ([100.0] * 60, "FLAT"),                          # flat trend + neutral RSI
+        ([100.0 + i for i in range(60)], "BUY"),         # rising -> above EMA50 + trend up + RSI 100
+        ([100.0 - i for i in range(60)], "SELL"),        # falling -> trend down + RSI 0
     ],
 )
 def test_analyze_side(closes, expected):

@@ -68,9 +68,14 @@ before a single rupee goes live.
   Decoupled from the trader; never serves `.env`.
 - ✅ **Backtest harness** (`app/engine/crypto_backtest.py`, `scripts/run_crypto_backtest.py`) —
   replays real CoinDCX candles through the signal + trailing-stop/target/fee rules and reports
-  return vs **buy-and-hold**, net of fees. **Finding (2026-06-17, 1h × 1000 bars): the EMA/RSI
-  signal LOSES money and loses to buy-and-hold on BTC/ETH/SOL** (BTC −16%, ETH −32%, SOL −32%;
-  win rates 22–38%). → **Do NOT go live on this signal as-is; it needs work (C3) first.**
+  return vs **buy-and-hold**, net of fees.
+- ✅ **C3 signal v2 — regime filter + ATR stops** (`crypto_signal.py`). Added a higher-timeframe
+  regime gate (only go long when **price > EMA50**) and **ATR-based** stops/targets. Backtest
+  (1h × 1000 bars) before → after: BTC −16.5%→**−11.5%**, ETH −31.8%→**−19.7%**, SOL
+  −32.5%→**−17.5%** — now **beats buy-and-hold on all three**, ~½ the trades, max drawdown cut
+  (SOL 35%→19%). **Still net-negative in absolute terms because the test window is a broad
+  downtrend** (long-only spot can't profit when everything falls — sitting out is the win). Keep
+  on paper; absolute positivity needs a non-bearish regime. Next: ATR-based *trailing* stop.
 - ✅ **51 tests pass** (crypto-only). book/signal/backtest 100%, trader/loop 96%.
 
 ---
@@ -110,9 +115,10 @@ before a single rupee goes live.
       equity drops `crypto_max_drawdown_pct` from its peak (persisted in `agent.json`).
 
 ### Phase C3 — Signal & sizing quality
-- [ ] **5. HTF trend filter + richer indicators** (MACD, ATR-based stops, volume). Extend
-      `_analyze` — NOT a chart scraper. ATR replaces raw candle-range stop sizing.
-      Effort: Low–Med.
+- [x] **5. HTF trend filter + ATR stops.** ✅ `analyze_candles` v2 gates longs on price > EMA50
+      (regime) and sizes stops/targets off ATR(14). Backtest: now beats buy-and-hold on
+      BTC/ETH/SOL with ~½ the trades and much lower drawdown. *Still to add: MACD/volume
+      confirmation and an ATR-based **trailing** stop (the fixed 3% trail whipsaws — win rate ~25%).*
 - [ ] **6. Risk-per-trade sizing.** `qty = (capital × risk%) / stop_distance` (mirror the
       stock engine's `RiskManager`). Effort: Low.
 

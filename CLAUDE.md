@@ -130,19 +130,21 @@ Transactions", a *real* (non-dry-run) order would need `place_order` pre-allowed
 Pure, deterministic: `backtest_market(candles, ...)` replays a series through `analyze_candles`
 + the same trailing-stop/target/fee rules (long-only, one position), and returns return %,
 win rate, max drawdown, and a **buy-and-hold benchmark** (`beats_buy_hold`). The gate before
-going live. **As of 2026-06-17 the EMA/RSI signal loses money and loses to buy-and-hold on
-BTC/ETH/SOL — keep it on paper and improve it (Phase C3) first.**
+going live. **After the C3 regime filter (2026-06-17) the signal beats buy-and-hold on
+BTC/ETH/SOL with much lower drawdown, but is still net-negative in the bear test window — it
+sits out downtrends (correct for long-only spot) rather than profiting. Keep on paper.**
 
-### Signal logic (`crypto_signal.analyze_candles`) — deterministic, pure EMA/RSI
-Pure function over candle dicts (oldest first), so the same candles always yield the same
-signal (unit-tested, backtestable). Fuses **trend** (EMA9 vs EMA21) and **momentum** (RSI 14)
-— `ema`/`rsi` are defined in this module:
-- `BUY` when trend up **and** RSI ≥ 55; `SELL` when trend down **and** RSI ≤ 45;
-  otherwise **`FLAT`** (disagreement → no trade, low conviction).
-- `confidence` scales with trend/momentum agreement.
-- `stop`/`target` sized from recent candle-range volatility (target ≈ 1.5× stop distance).
-Widening the "eyes" (MACD, Bollinger, volume, multi-timeframe) means extending
-`analyze_candles`, not adding a chart scraper.
+### Signal logic (`crypto_signal.analyze_candles`) — deterministic, regime-filtered EMA/RSI
+Pure function over candle dicts (oldest first); needs ≥ 50 candles (for the EMA50 regime).
+`ema`/`rsi`/`atr` are defined in this module. **Three gates must all agree to go long** (the
+regime gate is the C3 fix that made it beat buy-and-hold):
+- **Regime** — price > EMA50 (only trade with the higher-timeframe trend);
+- **Trend** — EMA9 > EMA21;
+- **Momentum** — RSI(14) ≥ 55.
+→ `BUY` when all three hold; `SELL` (informational only — spot is long-only) when trend down
+and RSI ≤ 45; otherwise **`FLAT`**. `stop`/`target` are **ATR(14)-based** (stop 1.5·ATR, target
+2.25·ATR, R:R ≈ 1.5), not raw candle range. Widening the "eyes" (MACD, volume, ATR trailing
+stop) means extending `analyze_candles`, not adding a chart scraper.
 
 ### Order safety model (`crypto_trader.execute_order`) — defense in depth
 The one guarded order path, shared by the MCP `place_order` tool and both brains:

@@ -21,7 +21,7 @@ def backtest_market(
     trail_pct: float = 3.0,
     min_confidence: float = 0.6,
     start_cash: float = 1000.0,
-    warmup: int = 22,
+    warmup: int = 50,
 ) -> dict:
     """Replay one market's candles through the signal with realistic exits and fees.
 

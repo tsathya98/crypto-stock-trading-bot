@@ -47,7 +47,7 @@ def env(monkeypatch, tmp_path):
 async def test_tick_enters_on_buy_signal(env, monkeypatch):
     """A rising market yields a BUY → the loop opens a paper position with a plan."""
     monkeypatch.setattr(crypto_loop.settings, "crypto_watchlist", "BTCINR")
-    client = _FakeClient(price=129.0, closes=[100.0 + i for i in range(30)])
+    client = _FakeClient(price=129.0, closes=[100.0 + i for i in range(60)])
     summary = await crypto_loop.tick(client)
     assert summary["open"] == ["BTCINR"]
     assert summary["actions"][0]["action"] == "enter"
@@ -102,7 +102,7 @@ async def test_tick_unpriced_open_stays(env, monkeypatch):
 async def test_tick_skips_flat_signal(env, monkeypatch):
     """A FLAT (no-conviction) market is not entered."""
     monkeypatch.setattr(crypto_loop.settings, "crypto_watchlist", "BTCINR")
-    client = _FakeClient(price=100.0, closes=[100.0] * 30)  # flat → FLAT
+    client = _FakeClient(price=100.0, closes=[100.0] * 60)  # flat → FLAT
     summary = await crypto_loop.tick(client)
     assert summary["open"] == [] and not any(a["action"] == "enter" for a in summary["actions"])
 
@@ -112,7 +112,7 @@ async def test_tick_skips_already_open_then_enters_next(env, monkeypatch):
     monkeypatch.setattr(crypto_loop.settings, "crypto_watchlist", "BTCINR,ETHINR")
     monkeypatch.setattr(crypto_loop.settings, "crypto_max_positions", 2)
     crypto_book.record_fill("BTCINR", "buy", 1.0, 100.0)  # already open
-    client = _FakeClient(price=129.0, closes=[100.0 + i for i in range(30)])
+    client = _FakeClient(price=129.0, closes=[100.0 + i for i in range(60)])
     client.markets.return_value.append(
         {"coindcx_name": "ETHINR", "pair": "I-ETH_INR", "min_quantity": 0.0001, "min_notional": 10})
     summary = await crypto_loop.tick(client)
@@ -122,7 +122,7 @@ async def test_tick_skips_already_open_then_enters_next(env, monkeypatch):
 async def test_tick_skips_when_order_rejected(env, monkeypatch):
     """A BUY whose order fails a guard (min notional) is logged as a skip."""
     monkeypatch.setattr(crypto_loop.settings, "crypto_watchlist", "BTCINR")
-    client = _FakeClient(price=129.0, closes=[100.0 + i for i in range(30)])
+    client = _FakeClient(price=129.0, closes=[100.0 + i for i in range(60)])
     client.markets.return_value[0]["min_notional"] = 100000  # far above the ~485 budget
     summary = await crypto_loop.tick(client)
     assert summary["actions"][0]["action"] == "skip" and summary["open"] == []

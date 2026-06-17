@@ -109,16 +109,14 @@ unattended. The runner pre-allows only the project's dry-run-guarded tools (`ALL
 Inspect rules via `claude auto-mode config`. A real (non-dry-run) order is soft-denied by the
 classifier unless `place_order` is explicitly pre-allowed — revisit before going live.
 
-### Signal logic (`crypto_signal.analyze_candles`) — deterministic, pure EMA/RSI
-Pure function over candle dicts (oldest first), so the same candles always yield the same
-signal (unit-tested, backtestable). Fuses **trend** (EMA9 vs EMA21) and **momentum** (RSI 14);
-`ema`/`rsi` are defined in this module:
-- `BUY` when trend up **and** RSI ≥ 55; `SELL` when trend down **and** RSI ≤ 45;
-  otherwise **`FLAT`** (disagreement → no trade, low conviction).
-- `confidence` scales with trend/momentum agreement.
-- `stop`/`target` sized from recent candle-range volatility (target ≈ 1.5× stop distance).
-Widening the "eyes" (MACD, Bollinger, volume, multi-timeframe) means extending
-`analyze_candles`, not adding a chart scraper.
+### Signal logic (`crypto_signal.analyze_candles`) — deterministic, regime-filtered EMA/RSI
+Pure function over candle dicts (oldest first); needs ≥ 50 candles. `ema`/`rsi`/`atr` live in
+this module. **Three gates to go long** (the regime gate is the C3 fix that beat buy-and-hold):
+price > **EMA50** (regime), **EMA9 > EMA21** (trend), **RSI(14) ≥ 55** (momentum). `BUY` when all
+hold; `SELL` (informational — spot is long-only) when trend down and RSI ≤ 45; else **`FLAT`**.
+`stop`/`target` are **ATR(14)-based** (1.5·ATR / 2.25·ATR, R:R ≈ 1.5). Backtested to beat
+buy-and-hold on BTC/ETH/SOL with lower drawdown; still net-negative in a pure-downtrend window.
+Widening the "eyes" (MACD, volume, ATR trailing stop) means extending `analyze_candles`.
 
 ### Order safety model (`crypto_trader.execute_order`) — defense in depth
 The one guarded order path, shared by the MCP `place_order` tool and both brains. Defence in

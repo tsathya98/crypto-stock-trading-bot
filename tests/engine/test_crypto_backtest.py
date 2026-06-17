@@ -11,7 +11,7 @@ def _candles(closes):
 
 def test_uptrend_enters_and_profits():
     """A steady uptrend yields a BUY entry held to a profitable close."""
-    m = backtest_market(_candles([100.0 + i for i in range(60)]), fee_pct=0.0, min_confidence=0.5)
+    m = backtest_market(_candles([100.0 + i for i in range(90)]), fee_pct=0.0, min_confidence=0.5)
     assert m["trades"] >= 1
     assert m["return_pct"] > 0
     assert set(m) >= {"bars", "trades", "win_rate", "net_pnl", "return_pct",
@@ -20,14 +20,14 @@ def test_uptrend_enters_and_profits():
 
 def test_downtrend_never_enters():
     """A pure downtrend never triggers a long (spot can't short) → flat, no loss."""
-    m = backtest_market(_candles([200.0 - i for i in range(60)]), min_confidence=0.5)
+    m = backtest_market(_candles([200.0 - i for i in range(90)]), min_confidence=0.5)
     assert m["trades"] == 0
     assert m["return_pct"] == 0.0
 
 
 def test_fees_reduce_return():
     """Charging a fee on both legs lowers the net return vs zero-fee."""
-    closes = [100.0 + i for i in range(60)]
+    closes = [100.0 + i for i in range(90)]
     free = backtest_market(_candles(closes), fee_pct=0.0, min_confidence=0.5)
     fee = backtest_market(_candles(closes), fee_pct=1.0, min_confidence=0.5)
     assert fee["return_pct"] < free["return_pct"]
