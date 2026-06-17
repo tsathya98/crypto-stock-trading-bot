@@ -39,7 +39,7 @@ def env(monkeypatch, tmp_path):
         monkeypatch.setattr(mod, "crypto_max_order_value", 500.0)
         monkeypatch.setattr(mod, "crypto_min_confidence", 0.5)
         monkeypatch.setattr(mod, "crypto_max_positions", 1)
-        monkeypatch.setattr(mod, "crypto_trail_pct", 3.0)
+        monkeypatch.setattr(mod, "crypto_atr_trail_mult", 3.0)
         monkeypatch.setattr(mod, "crypto_max_drawdown_pct", 10.0)
         monkeypatch.setattr(mod, "crypto_candle_interval", "5m")
 
@@ -54,15 +54,16 @@ async def test_tick_enters_on_buy_signal(env, monkeypatch):
     assert crypto_book.load_book()["open"]["BTCINR"]["qty"] > 0
 
 
-async def test_tick_exits_on_target(env, monkeypatch):
-    """An open position whose price clears its target is sold and closed."""
+async def test_tick_atr_trailing_exit(env, monkeypatch):
+    """The ATR trailing stop ratchets up under the high-water mark and exits."""
     monkeypatch.setattr(crypto_loop.settings, "crypto_watchlist", "")  # no new entries
     crypto_book.record_fill("BTCINR", "buy", 1.0, 100.0)  # hold 1 @ 100
+    # high-water 120, ATR 5, trail mult 3 → stop ratchets to 120 − 15 = 105
     crypto_loop._save_state({"halted": False, "peak_equity": 1000.0,
-                             "plans": {"BTCINR": {"stop": 0.0, "target": 110.0}}, "log": []})
-    client = _FakeClient(price=120.0)  # above the 110 target
+                             "plans": {"BTCINR": {"stop": 90.0, "atr": 5.0, "high_water": 120.0}}, "log": []})
+    client = _FakeClient(price=100.0)  # below the ratcheted 105 stop
     summary = await crypto_loop.tick(client)
-    assert summary["actions"][0]["action"] == "exit" and summary["actions"][0]["reason"] == "TARGET"
+    assert summary["actions"][0]["action"] == "exit" and summary["actions"][0]["reason"] == "TRAIL_STOP"
     assert "BTCINR" not in crypto_book.load_book()["open"]
 
 

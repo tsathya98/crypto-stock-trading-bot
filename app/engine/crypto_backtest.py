@@ -11,14 +11,14 @@ before a single rupee goes live. A strategy that loses to buy-and-hold in backte
 will lose faster on autopilot, not slower.
 """
 
-from app.engine.crypto_signal import analyze_candles
+from app.engine.crypto_signal import analyze_candles, atr
 
 
 def backtest_market(
     candles: list[dict],
     *,
     fee_pct: float = 0.5,
-    trail_pct: float = 3.0,
+    atr_trail_mult: float = 3.0,
     min_confidence: float = 0.6,
     start_cash: float = 1000.0,
     warmup: int = 50,
@@ -26,18 +26,18 @@ def backtest_market(
     """Replay one market's candles through the signal with realistic exits and fees.
 
     Long-only, one position at a time, all-in up to ``start_cash``. On a BUY
-    signal at/above ``min_confidence`` it enters at the close; each later bar a
-    trailing stop ratchets up under the high-water mark, and the position exits
-    when the bar's high clears the target or its low breaches the stop (stop wins
-    ties — conservative). Fees are charged on both legs.
+    signal at/above ``min_confidence`` it enters at the close with an initial
+    ATR stop from the signal; each later bar an **ATR trailing stop** ratchets up
+    to (high-water − ``atr_trail_mult``·ATR), and the position exits when a bar's
+    low breaches the stop (no fixed take-profit — winners run). Fees both legs.
 
     Args:
         candles: OHLCV dicts, oldest first (keys ``open/high/low/close`` + optional ``time``).
         fee_pct: Per-side spot fee % (charged on entry and exit).
-        trail_pct: Trailing-stop distance below the high-water mark.
+        atr_trail_mult: Trailing stop distance in ATRs below the high-water mark.
         min_confidence: Minimum signal confidence to act on a BUY.
         start_cash: Starting quote-currency cash.
-        warmup: Bars to skip before trading (the signal needs ~22 for a read).
+        warmup: Bars to skip before trading (the signal needs ≥ 50 for the EMA50).
 
     Returns:
         ``{bars, trades, wins, win_rate, net_pnl, return_pct, buy_hold_pct,
@@ -54,20 +54,20 @@ def backtest_market(
         ts = c.get("time", i)
         if i >= warmup:
             if pos:
-                pos["stop"] = max(pos["stop"], high * (1 - trail_pct / 100))
-                exit_price = (pos["target"] if pos["target"] and high >= pos["target"]
-                              else pos["stop"] if low <= pos["stop"] else None)
-                if exit_price:
-                    proceeds = pos["qty"] * exit_price
+                pos["hw"] = max(pos["hw"], high)
+                pos["stop"] = max(pos["stop"], pos["hw"] - atr_trail_mult * pos["atr"])
+                if low <= pos["stop"]:
+                    proceeds = pos["qty"] * pos["stop"]
                     cash = proceeds - proceeds * fee_pct / 100
-                    trades.append({"entry": round(pos["entry"], 4), "exit": round(exit_price, 4),
+                    trades.append({"entry": round(pos["entry"], 4), "exit": round(pos["stop"], 4),
                                    "net_pnl": round(cash - pos["cost"], 2)})
                     pos = None
             if not pos:
                 sig = analyze_candles(candles[:i + 1])
-                if sig["side"] == "BUY" and sig["confidence"] >= min_confidence and sig["target"] > price:
+                if sig["side"] == "BUY" and sig["confidence"] >= min_confidence:
                     qty = (cash - cash * fee_pct / 100) / price
-                    pos = {"entry": price, "qty": qty, "cost": cash, "stop": sig["stop"], "target": sig["target"]}
+                    pos = {"entry": price, "qty": qty, "cost": cash, "stop": sig["stop"],
+                           "atr": sig["atr"] or price * 0.01, "hw": price}
                     cash = 0.0
         equity.append({"ts": ts, "equity": round(cash + (pos["qty"] * price if pos else 0.0), 2)})
 

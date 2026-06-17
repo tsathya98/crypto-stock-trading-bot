@@ -96,16 +96,16 @@ MCP tools are thin wrappers over them, **don't duplicate this logic**:
 
 ### Brain A — deterministic loop (`crypto_loop.py`, `scripts/run_crypto_agent.py`)
 The "tireless brain" with **no LLM in the hot path**, so it runs forever for ~₹0. Each
-`tick`: (1) manage exits — a **trailing stop** ratchets up under the high-water mark
-(`crypto_trail_pct`) and fires a market exit on a stop/target hit; (2) **max-drawdown kill
-switch** — halt + flatten if equity drops `crypto_max_drawdown_pct` from its peak; (3) **enter**
-BUY signals from the watchlist within slot/cash/cap limits. **Spot is long-only** — the loop
-opens on BUY and exits via stops/targets/kill-switch; it never shorts (a SELL signal just means
-"don't hold"). Every order routes through `execute_order`, so it is **paper-safe until
-`crypto_dry_run` is flipped off**. State persists to `data/crypto/agent.json`; `run_loop` sleeps
-`crypto_loop_interval` between ticks and survives a failed tick. Loop knobs:
-`crypto_watchlist`, `crypto_loop_interval`, `crypto_min_confidence`, `crypto_max_positions`,
-`crypto_trail_pct`, `crypto_max_drawdown_pct`.
+`tick`: (1) manage exits — an **ATR trailing stop** ratchets up under the high-water mark
+(high-water − `crypto_atr_trail_mult`·ATR, trail-only) and fires a market exit when breached;
+(2) **max-drawdown kill switch** — halt + flatten if equity drops `crypto_max_drawdown_pct` from
+its peak; (3) **enter** BUY signals from the watchlist within slot/cash/cap limits. **Spot is
+long-only** — the loop opens on BUY and exits via the trailing stop / kill-switch; it never
+shorts (a SELL signal just means "don't hold"). Every order routes through `execute_order`, so it
+is **paper-safe until `crypto_dry_run` is flipped off**. State persists to `data/crypto/agent.json`
+(plans carry stop/atr/high_water); `run_loop` sleeps `crypto_loop_interval` and survives a failed
+tick. Loop knobs: `crypto_watchlist`, `crypto_loop_interval`, `crypto_min_confidence`,
+`crypto_max_positions`, `crypto_atr_trail_mult`, `crypto_max_drawdown_pct`.
 
 ### Brain B — Claude-Code loop (`scripts/run_claude_agent.py`, `agent/PLAYBOOK.md`)
 The LLM alternative — the "$3,800/week" article's pattern for CoinDCX. The runner invokes
@@ -162,7 +162,7 @@ test (CoinDCX has no testnet) before letting Claude loop.
 `coindcx_api_key`, `coindcx_api_secret`, `crypto_dry_run` (True), `crypto_max_order_value`
 (500, quote ccy), `crypto_quote` ("INR"), `crypto_paper_cash` (1100), `crypto_fee_pct` (0.5).
 Loop knobs: `crypto_watchlist`, `crypto_loop_interval` (300s), `crypto_min_confidence` (0.6),
-`crypto_max_positions` (2), `crypto_trail_pct` (3.0), `crypto_max_drawdown_pct` (10.0). All
+`crypto_max_positions` (2), `crypto_atr_trail_mult` (3.0), `crypto_max_drawdown_pct` (10.0). All
 overridable in `.env`. Market symbols are CoinDCX names like `BTCINR`, `ETHINR`, `BTCUSDT`.
 
 ### Paper position & PnL book (`app/engine/crypto_book.py`)

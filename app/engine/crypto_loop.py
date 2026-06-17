@@ -90,23 +90,19 @@ async def tick(client: CoinDCXClient) -> dict:
     actions: list[dict] = []
     prices = await _live_prices(client, list(book["open"]))
 
-    # 1) Exits — trailing stop ratchets up under the high-water mark.
+    # 1) Exits — ATR trailing stop only (let winners run; no fixed take-profit cap).
     for market, pos in list(book["open"].items()):
         price = prices.get(market, 0.0)
         if price <= 0:
             continue
-        plan = state["plans"].setdefault(market, {"stop": 0.0, "target": 0.0})
-        trail = round(price * (1 - settings.crypto_trail_pct / 100), 4)
-        plan["stop"] = max(plan["stop"], trail)
-        reason = None
-        if plan["target"] and price >= plan["target"]:
-            reason = "TARGET"
-        elif plan["stop"] and price <= plan["stop"]:
-            reason = "TRAIL_STOP"
-        if reason:
+        plan = state["plans"].setdefault(market, {"stop": 0.0, "atr": 0.0, "high_water": price})
+        plan["high_water"] = max(plan.get("high_water", price), price)
+        if plan.get("atr"):  # ratchet the stop up to (high-water − N·ATR)
+            plan["stop"] = max(plan["stop"], round(plan["high_water"] - settings.crypto_atr_trail_mult * plan["atr"], 4))
+        if plan["stop"] and price <= plan["stop"]:
             rec = await execute_order(client, market, "sell", pos["qty"], is_exit=True)
             state["plans"].pop(market, None)
-            actions.append({"action": "exit", "market": market, "reason": reason,
+            actions.append({"action": "exit", "market": market, "reason": "TRAIL_STOP",
                             "price": price, "net_pnl": rec["position"].get("net_pnl")})
 
     # 2) Kill switch — recompute equity after exits, halt + flatten on drawdown.
@@ -160,7 +156,8 @@ async def tick(client: CoinDCXClient) -> dict:
             except CoinDCXError as exc:
                 actions.append({"action": "skip", "market": market, "why": str(exc)})
                 continue
-            state["plans"][market] = {"stop": sig["stop"], "target": sig["target"]}
+            state["plans"][market] = {"stop": sig["stop"], "target": sig["target"],
+                                      "atr": sig["atr"], "high_water": sig["price"]}
             open_markets.add(market)
             free_slots -= 1
             book = crypto_book.load_book()

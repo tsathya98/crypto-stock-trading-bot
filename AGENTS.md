@@ -87,8 +87,8 @@ thin wrappers over the shared core (signal / trader / book).
 
 ### Brain A — deterministic loop (`crypto_loop.py`, `scripts/run_crypto_agent.py`)
 The "tireless brain" with **no LLM in the hot path**, so it runs forever for ~₹0. Each `tick`:
-manage **trailing-stop / target exits** (`crypto_trail_pct` ratchets the stop up under the
-high-water mark) → **max-drawdown kill switch** (halt + flatten at `crypto_max_drawdown_pct`
+manage an **ATR trailing-stop exit** (high-water − `crypto_atr_trail_mult`·ATR, trail-only) →
+**max-drawdown kill switch** (halt + flatten at `crypto_max_drawdown_pct`
 off the peak) → enter watchlist **BUY** signals within slot/cash/cap limits. **Spot is
 long-only** — opens on BUY, exits via stops/targets/kill-switch, never shorts. Every order
 routes through `execute_order`, so it is **paper-safe until `crypto_dry_run` is off**. State in
@@ -157,7 +157,7 @@ rewrite `agent/SUMMARY.md` (the LLM "narrator" panel); its failure never stops s
 (500, quote ccy), `crypto_quote` ("INR"), `crypto_paper_cash` (1100, starting book cash),
 `crypto_fee_pct` (0.5, per-side spot fee). Loop knobs: `crypto_watchlist`,
 `crypto_loop_interval` (300s), `crypto_min_confidence` (0.6), `crypto_max_positions` (2),
-`crypto_trail_pct` (3.0), `crypto_max_drawdown_pct` (10.0). All overridable in `.env` (see
+`crypto_atr_trail_mult` (3.0), `crypto_max_drawdown_pct` (10.0). All overridable in `.env` (see
 `.env.example`). Market symbols are CoinDCX names like `BTCINR`, `ETHINR`, `BTCUSDT`.
 
 ### Crypto data & async

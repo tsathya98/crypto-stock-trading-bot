@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     crypto_candle_interval: str = "5m"              # candle size the signal reads
     crypto_min_confidence: float = 0.6              # only act on signals at/above this
     crypto_max_positions: int = 2                   # max concurrent open positions
-    crypto_trail_pct: float = 3.0                   # trailing-stop distance below the high-water mark
+    crypto_atr_trail_mult: float = 3.0              # trailing stop = high-water − N·ATR (lets winners run)
     crypto_max_drawdown_pct: float = 10.0           # kill switch: halt+flatten if equity drops this % from peak
 
 

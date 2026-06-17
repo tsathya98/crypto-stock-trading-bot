@@ -35,7 +35,7 @@ async def main() -> None:
 
     markets = args.markets or [m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()]
     print(f"Backtest — interval {args.interval}, {args.limit} bars, fee {settings.crypto_fee_pct}%/side, "
-          f"trail {settings.crypto_trail_pct}%, min_conf {settings.crypto_min_confidence}\n")
+          f"trail {settings.crypto_atr_trail_mult}×ATR, min_conf {settings.crypto_min_confidence}\n")
     header = f"{'MARKET':<9}{'BARS':>6}{'TRADES':>7}{'WIN%':>6}{'RET%':>8}{'B&H%':>8}{'MAXDD%':>8}  VERDICT"
     print(header); print("-" * len(header))
 
@@ -45,7 +45,7 @@ async def main() -> None:
             try:
                 candles = await client.candles(await pair_for(client, market), interval=args.interval, limit=args.limit)
                 m = backtest_market(
-                    candles, fee_pct=settings.crypto_fee_pct, trail_pct=settings.crypto_trail_pct,
+                    candles, fee_pct=settings.crypto_fee_pct, atr_trail_mult=settings.crypto_atr_trail_mult,
                     min_confidence=settings.crypto_min_confidence, start_cash=args.start_cash,
                 )
             except CoinDCXError as exc:

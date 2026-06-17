@@ -75,7 +75,18 @@ before a single rupee goes live.
   −32.5%→**−17.5%** — now **beats buy-and-hold on all three**, ~½ the trades, max drawdown cut
   (SOL 35%→19%). **Still net-negative in absolute terms because the test window is a broad
   downtrend** (long-only spot can't profit when everything falls — sitting out is the win). Keep
-  on paper; absolute positivity needs a non-bearish regime. Next: ATR-based *trailing* stop.
+  on paper; absolute positivity needs a non-bearish regime.
+- ✅ **C3 ATR trailing stop + robustness sweep.** Replaced the fixed 3% trailing stop with an
+  **ATR-based** one (high-water − `crypto_atr_trail_mult`·ATR, trail-only — no fixed take-profit,
+  so winners run). Then **swept 15m/1h/4h/1d × BTC/ETH/SOL** (this is the key learning):
+  - **Fixed the catastrophic whipsaw** — 1d BTC went **−86% → +28%**, 1d ETH −86% → −18%;
+    far fewer trades, lower drawdown across the board.
+  - **Beats buy-and-hold in most bearish windows** (1h/4h) with ~⅓ the trades.
+  - **But still loses to buy-and-hold in uptrends** (15m & 1d up-windows: makes some money but
+    captures a fraction of the move) and is **inconsistent across coins/timeframes**.
+  - **Honest verdict: it's a risk-reducing defensive overlay, not an alpha generator.** It avoids
+    blow-ups and loses less in downturns, but does NOT reliably beat just holding. **Going live is
+    still not justified on returns** — the ₹1,100 goal was always learn-safely, not profit.
 - ✅ **51 tests pass** (crypto-only). book/signal/backtest 100%, trader/loop 96%.
 
 ---
@@ -108,17 +119,18 @@ before a single rupee goes live.
       **Next: item #1 (backtest harness) can now replay candles through `_analyze` → this book.**
 
 ### Phase C2 — Risk controls (before going live)
-- [x] **3. Local trailing stop + take-profit.** ✅ In `crypto_loop.tick`: a trailing stop
-      ratchets up under the high-water mark (`crypto_trail_pct`) and fires a market exit on a
-      stop or target hit. (Static/positive-offset modes not yet split out.)
+- [x] **3. Local trailing stop.** ✅ In `crypto_loop.tick`: an **ATR-based** trailing stop
+      ratchets up under the high-water mark (high-water − `crypto_atr_trail_mult`·ATR) and fires a
+      market exit when breached. Trail-only (no fixed take-profit) so winners run.
 - [x] **4. Max-drawdown kill switch.** ✅ `crypto_loop` halts + flattens all positions if
       equity drops `crypto_max_drawdown_pct` from its peak (persisted in `agent.json`).
 
 ### Phase C3 — Signal & sizing quality
-- [x] **5. HTF trend filter + ATR stops.** ✅ `analyze_candles` v2 gates longs on price > EMA50
-      (regime) and sizes stops/targets off ATR(14). Backtest: now beats buy-and-hold on
-      BTC/ETH/SOL with ~½ the trades and much lower drawdown. *Still to add: MACD/volume
-      confirmation and an ATR-based **trailing** stop (the fixed 3% trail whipsaws — win rate ~25%).*
+- [x] **5. HTF trend filter + ATR stops + ATR trailing stop.** ✅ `analyze_candles` v2 gates longs
+      on price > EMA50 (regime) and sizes the initial stop off ATR(14); `crypto_loop`/backtest use
+      an ATR trailing stop. Swept across timeframes/coins (see done-list above): fixes the whipsaw
+      and blow-ups, beats B&H in bear windows, but is a **defensive overlay, not alpha** — doesn't
+      reliably beat holding. *Still optional: MACD/volume confirmation; multi-coin portfolio sim.*
 - [ ] **6. Risk-per-trade sizing.** `qty = (capital × risk%) / stop_distance` (mirror the
       stock engine's `RiskManager`). Effort: Low.
 
