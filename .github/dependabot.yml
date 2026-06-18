@@ -19,6 +19,10 @@ updates:
     labels: ["dependencies", "frontend"]
     commit-message:
       prefix: "deps(frontend)"
+    # Parked project: take minor/patch (incl. security) but not breaking major bumps.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions
   - package-ecosystem: "github-actions"
