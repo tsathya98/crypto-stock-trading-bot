@@ -18,6 +18,12 @@ nothing else gets anything.
 Crypto needs **no static IP** (the SEBI static-IP rule applies to stocks only) and
 trades round the clock — so this is the path that actually runs unattended.
 
+![Crypto Agent dashboard — live paper-trading view](docs/img/dashboard.png)
+
+> _The local, read-only dashboard (no LLM in the loop): equity curve, open positions, order log,
+> and per-coin signals served over a zero-dependency `/state` API. Shown here running a paper
+> DCA-hold session on real CoinDCX price history — note the **PAPER · DRY-RUN** badge._
+
 > ⚠️ **Educational/research tool. Dry-run by default — orders are simulated until
 > you explicitly flip the switch.** A trading strategy you haven't validated will
 > lose money faster on autopilot, not slower. Prove the signal on paper first.
