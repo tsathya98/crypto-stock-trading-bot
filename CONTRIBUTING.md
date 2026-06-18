@@ -11,7 +11,7 @@ Dependencies are managed with [**uv**](https://docs.astral.sh/uv/).
 ```bash
 uv sync                       # create .venv + install deps (incl. dev group)
 uv run pytest                 # run the test suite
-cp .env.example .env          # then fill in CoinDCX keys (keep CRYPTO_DRY_RUN=true)
+cp .env.example .env          # Linux/macOS (Windows: copy .env.example .env); fill in keys, keep CRYPTO_DRY_RUN=true
 
 cd frontend && npm ci && npm run build   # build the dashboard SPA (optional)
 ```

@@ -90,8 +90,8 @@ Dependencies use [**uv**](https://docs.astral.sh/uv/). Install it once, then:
 cd crypto-stock-trading-bot
 uv sync                                  # creates .venv, installs deps incl. the MCP SDK
 
-cp .env.example .env                     # then paste your CoinDCX key + secret
-# keep CRYPTO_DRY_RUN=true for the first session — orders are simulated
+cp .env.example .env                     # Linux/macOS  (Windows: copy .env.example .env)
+# then paste your CoinDCX key + secret; keep CRYPTO_DRY_RUN=true for the first run
 
 uv run python mcp_server.py              # smoke-run the server (Ctrl-C to stop)
 ```
@@ -182,16 +182,58 @@ uv run python scripts/run_dashboard.py       # → http://127.0.0.1:8787
 
 ### Monitor it
 - **Dashboard** → http://127.0.0.1:8787 — the equity curve, open positions, per-coin signal strip, order log, and the **agent-liveness chip** (green = alive, amber = stale/stopped).
-- **Logs** (when started via the `.cmd` launchers / auto-start; manual `uv run` prints to its own terminal):
+- **Logs** (when started via the launcher scripts / auto-start; a manual `uv run` prints to its own terminal):
+  ```bash
+  # Linux / macOS
+  tail -f data/crypto/loop.log     # follow the loop (Ctrl-C to stop watching)
+  tail -f data/crypto/dash.log     # follow the dashboard
+  ```
   ```powershell
-  Get-Content data\crypto\loop.log -Tail 30 -Wait     # follow the loop (Ctrl-C to stop watching)
-  Get-Content data\crypto\dash.log  -Tail 30 -Wait     # follow the dashboard
+  # Windows (PowerShell)
+  Get-Content data\crypto\loop.log -Tail 30 -Wait
+  Get-Content data\crypto\dash.log -Tail 30 -Wait
   ```
 - **State files** (the source of truth): `data/crypto/{positions,equity,marks,signals,orders}.json`.
 
-### Auto-start so it survives reboots / closing Claude Code
-Two launcher scripts do the work: `scripts/start_agent.cmd` and `scripts/start_dashboard.cmd`
-(they use the venv Python and append to `data/crypto/*.log`).
+### Auto-start so it survives reboots / closing the terminal
+Cross-platform launcher scripts wrap the env + logging:
+`scripts/start_agent.{sh,cmd}` and `scripts/start_dashboard.{sh,cmd}` (append to `data/crypto/*.log`).
+Pick **one** method for your OS — never run two loops, they share one paper book.
+
+#### Linux / macOS
+
+**Simplest — `nohup` (starts now, survives logout):**
+```bash
+chmod +x scripts/*.sh
+nohup scripts/start_agent.sh &       # the deterministic loop
+nohup scripts/start_dashboard.sh &   # the dashboard → http://127.0.0.1:8787
+```
+
+**Survives reboot — systemd user service (Linux):**
+```bash
+mkdir -p ~/.config/systemd/user
+ROOT="$(pwd)"
+cat > ~/.config/systemd/user/crypto-agent.service <<EOF
+[Unit]
+Description=Crypto paper-trading loop (dry-run)
+[Service]
+WorkingDirectory=$ROOT
+ExecStart=$ROOT/scripts/start_agent.sh
+Restart=on-failure
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now crypto-agent.service
+loginctl enable-linger "$USER"       # keep running after you log out
+```
+Repeat for a `crypto-dashboard.service` pointing at `start_dashboard.sh`. Manage with
+`systemctl --user status|stop|disable crypto-agent`. (**macOS:** use the `nohup` route above,
+or a `launchd` plist.)
+
+#### Windows
+Launcher scripts: `scripts\start_agent.cmd` and `scripts\start_dashboard.cmd`
+(they use the venv Python and append to `data\crypto\*.log`).
 
 **Option 1 — Startup folder (no admin).** Put shortcuts to those two `.cmd` files in
 `shell:startup` (Win+R → `shell:startup`). They auto-launch (minimized) at every logon.
