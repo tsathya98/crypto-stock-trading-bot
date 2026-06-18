@@ -167,6 +167,23 @@ def _metrics(trades, equity, start_cash, final_cash, candles, warmup, bars_in_po
     }
 
 
+def max_drawdown(equity: list[float]) -> float:
+    """Largest peak-to-trough decline of an equity series, as a positive percent.
+
+    Args:
+        equity: Mark-to-market (or price) series, oldest first.
+
+    Returns:
+        The maximum drawdown as a positive percentage (``0.0`` for an empty/flat series).
+    """
+    peak, maxdd = (equity[0] if equity else 0.0), 0.0
+    for v in equity:
+        peak = max(peak, v)
+        if peak > 0:
+            maxdd = max(maxdd, (peak - v) / peak * 100)
+    return maxdd
+
+
 def risk_metrics(eqs: list[float], ts: list) -> dict:
     """Annualised risk-adjusted metrics from a mark-to-market equity (or price) series.
 
@@ -190,10 +207,7 @@ def risk_metrics(eqs: list[float], ts: list) -> dict:
             "calmar": 0.0,
             "volatility_pct": 0.0,
         }
-    peak, maxdd = eqs[0], 0.0
-    for v in eqs:
-        peak = max(peak, v)
-        maxdd = max(maxdd, (peak - v) / peak * 100 if peak > 0 else 0.0)
+    maxdd = max_drawdown(eqs)
     ppy, years = _annualization(ts)  # periods/year + elapsed years from the ts series
     rets = [eqs[i] / eqs[i - 1] - 1 for i in range(1, len(eqs)) if eqs[i - 1] > 0]
     mean = sum(rets) / len(rets) if rets else 0.0

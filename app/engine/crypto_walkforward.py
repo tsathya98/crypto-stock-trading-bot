@@ -12,6 +12,7 @@ real money.
 Pure and deterministic (no network): hand it candles, get out-of-sample metrics.
 """
 
+from collections.abc import Callable
 from itertools import product
 
 from app.engine.crypto_backtest import backtest_market
@@ -124,6 +125,49 @@ def _run(
     )
 
 
+def roll_walk_forward(
+    combos: list[dict],
+    n_bars: int,
+    run: Callable[[int, int, dict], dict],
+    *,
+    train: int,
+    test: int,
+    step: int,
+    warmup: int,
+) -> list[tuple[int, dict, dict, dict]]:
+    """Roll a train→test window across a series, optimising in-sample, scoring out-of-sample.
+
+    The shared skeleton behind both the per-coin and cross-sectional walk-forwards: for each
+    window, grid-search ``combos`` on the train slice (objective = in-sample ``return_pct``),
+    then apply the winning combo to the next, unseen test slice (warmed up with the preceding
+    ``warmup`` bars). Callers supply ``run(lo, hi, combo)`` to backtest the ``[lo:hi]`` slice
+    however they slice it, and post-process the rows into their own result schema.
+
+    Args:
+        combos: All parameter combinations to grid-search on each train slice.
+        n_bars: Length of the (aligned) series being rolled over.
+        run: ``run(lo, hi, combo) -> metrics dict`` (must contain ``"return_pct"``).
+        train: In-sample bars per window.
+        test: Out-of-sample bars per window.
+        step: Bars to advance the window each iteration.
+        warmup: Indicator warmup bars prepended to each test slice.
+
+    Returns:
+        One ``(start, best_combo, train_metrics, test_metrics)`` tuple per window.
+    """
+    rows: list[tuple[int, dict, dict, dict]] = []
+    start = 0
+    while start + train + test <= n_bars:
+        best_combo, best_m = max(
+            ((c, run(start, start + train, c)) for c in combos),
+            key=lambda cm: cm[1]["return_pct"],
+        )
+        test_m = run(start + train - warmup, start + train + test, best_combo)
+        rows.append((start, best_combo, best_m, test_m))
+        start += step
+    return rows
+
+
 def walk_forward(
     candles: list[dict],
     *,
@@ -169,22 +213,14 @@ def walk_forward(
         max(max(grid.get(k, [0])) for k in ("ema_regime", "ema_slow", "ema_fast")) + 1
     )  # deepest EMA in the grid
 
+    def run(lo: int, hi: int, combo: dict) -> dict:
+        return _run(candles[lo:hi], combo, fee_pct, start_cash, warmup, take_profit, exit_on_signal)
+
     windows: list[dict] = []
     eq_mult, bh_mult, oos_trades, oos_wins = 1.0, 1.0, 0, 0
-    start = 0
-    while start + train + test <= len(candles):
-        train_slice = candles[start : start + train]
-        best_combo, best_m = max(
-            (
-                (c, _run(train_slice, c, fee_pct, start_cash, warmup, take_profit, exit_on_signal))
-                for c in combos
-            ),
-            key=lambda cm: cm[1]["return_pct"],
-        )
-        test_slice = candles[
-            start + train - warmup : start + train + test
-        ]  # warmup prefix + test bars
-        tm = _run(test_slice, best_combo, fee_pct, start_cash, warmup, take_profit, exit_on_signal)
+    for start, best_combo, best_m, tm in roll_walk_forward(
+        combos, len(candles), run, train=train, test=test, step=step, warmup=warmup
+    ):
         eq_mult *= 1 + tm["return_pct"] / 100
         bh_mult *= 1 + tm["buy_hold_pct"] / 100
         oos_trades += tm["trades"]
@@ -199,7 +235,6 @@ def walk_forward(
                 "test_trades": tm["trades"],
             }
         )
-        start += step
 
     oos_return = (eq_mult - 1) * 100
     oos_bh = (bh_mult - 1) * 100

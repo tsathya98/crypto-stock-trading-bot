@@ -13,6 +13,9 @@ the rotation is just churning fees for nothing.
 
 from itertools import product
 
+from app.engine.crypto_backtest import max_drawdown
+from app.engine.crypto_walkforward import roll_walk_forward
+
 # Rotation parameter grid for the walk-forward optimiser.
 ROTATION_GRID: dict[str, list] = {
     "lookback": [14, 30, 60],  # trailing-return ranking window (bars)
@@ -100,10 +103,7 @@ def backtest_rotation(
 
     final = cash + sum(holdings[m] * closes[m][-1] for m in holdings)
     universe_hold = sum(closes[m][-1] / closes[m][warmup] for m in markets) / len(markets)
-    peak, maxdd = (equity[0] if equity else start_cash), 0.0
-    for v in equity:
-        peak = max(peak, v)
-        maxdd = max(maxdd, (peak - v) / peak * 100 if peak > 0 else 0.0)
+    maxdd = max_drawdown(equity)
     return_pct = (final / start_cash - 1) * 100
     universe_hold_pct = (universe_hold - 1) * 100
     return {
@@ -155,29 +155,16 @@ def walk_forward_rotation(
     def _slice(lo: int, hi: int) -> dict[str, list[dict]]:
         return {m: candles_by_market[m][-n:][lo:hi] for m in candles_by_market}
 
+    def run(lo: int, hi: int, combo: dict) -> dict:
+        return backtest_rotation(
+            _slice(lo, hi), **combo, fee_pct=fee_pct, start_cash=start_cash, warmup=warmup
+        )
+
     windows: list[dict] = []
     eq_mult, bh_mult, oos_rebalances = 1.0, 1.0, 0
-    start = 0
-    while start + train + test <= n:
-        train_slice = _slice(start, start + train)
-        best_combo, best_m = max(
-            (
-                (
-                    c,
-                    backtest_rotation(
-                        train_slice, **c, fee_pct=fee_pct, start_cash=start_cash, warmup=warmup
-                    ),
-                )
-                for c in combos
-            ),
-            key=lambda cm: cm[1]["return_pct"],
-        )
-        test_slice = _slice(
-            start + train - warmup, start + train + test
-        )  # warmup prefix + test bars
-        tm = backtest_rotation(
-            test_slice, **best_combo, fee_pct=fee_pct, start_cash=start_cash, warmup=warmup
-        )
+    for start, best_combo, best_m, tm in roll_walk_forward(
+        combos, n, run, train=train, test=test, step=step, warmup=warmup
+    ):
         eq_mult *= 1 + tm["return_pct"] / 100
         bh_mult *= 1 + tm["universe_hold_pct"] / 100
         oos_rebalances += tm["rebalances"]
@@ -190,7 +177,6 @@ def walk_forward_rotation(
                 "test_universe_hold_pct": tm["universe_hold_pct"],
             }
         )
-        start += step
 
     oos_return = (eq_mult - 1) * 100
     oos_hold = (bh_mult - 1) * 100
