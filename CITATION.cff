@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+title: "Crypto Trading Agent (CoinDCX × Claude/MCP): A Robust Negative Result"
+message: "If you reference this experiment, please cite it as below."
+type: software
+authors:
+  - name: "tsathya98"
+    website: "https://github.com/tsathya98"
+repository-code: "https://github.com/tsathya98/crypto-stock-trading-bot"
+url: "https://github.com/tsathya98/crypto-stock-trading-bot"
+abstract: >-
+  A 24/7 CoinDCX crypto paper-trading agent driven by a local Model Context Protocol
+  (MCP) server and Claude, published as a rigorous negative-result experiment. Seven
+  strategy families (momentum, mean-reversion, cross-sectional rotation, slow-trend,
+  volatility-regime, and the classic EMA crossovers) all fail a pre-registered
+  walk-forward bar — beat buy-and-hold and be net-positive, out-of-sample, net of
+  fees — so no deployable retail edge was found at the ~Rs.1,100 scale tested. The
+  repository includes the edge-hunt ledger, a walk-forward harness, a risk-adjusted
+  sweep, and an adversarially-verified literature review.
+keywords:
+  - cryptocurrency
+  - algorithmic-trading
+  - walk-forward-analysis
+  - backtesting
+  - model-context-protocol
+  - negative-result
+  - quantitative-finance
+license: MIT
+version: "0.1.0"
+date-released: "2026-06-18"

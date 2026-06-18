@@ -5,6 +5,7 @@
 [![CodeQL](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/codeql.yml/badge.svg)](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org)
+[![codecov](https://codecov.io/gh/tsathya98/crypto-stock-trading-bot/branch/main/graph/badge.svg)](https://codecov.io/gh/tsathya98/crypto-stock-trading-bot)
 [![Code style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 A **24/7 crypto trading agent** you run on your own machine. A local
@@ -58,17 +59,32 @@ platform and a hold/DCA tool**, not an income stream.
 
 ## How it works
 
-```
-                ┌─────────────── your machine ───────────────┐
-   you  ───►   Claude Code  ◄──MCP(stdio)──►  mcp_server.py   │
- (plain                          │                            │
-  english)                       ▼                            │
-                         app/engine/coindcx.py                │
-                                 │  HTTPS (keys from .env)     │
-                └────────────────┼────────────────────────────┘
-                                 ▼
-                            CoinDCX API
-                  (market data · balances · orders)
+```mermaid
+flowchart TB
+    user(["You — plain English"]) --> cc["Claude Code"]
+    cc <-->|"MCP (stdio)"| mcp["mcp_server.py<br/>(9 tools)"]
+    cc -.->|"drives unattended"| loopB
+
+    subgraph brains["Two interchangeable brains — run ONE"]
+        loopA["Brain A · deterministic loop<br/>pure EMA/RSI, ~₹0"]
+        loopB["Brain B · Claude Opus<br/>+ WebSearch"]
+    end
+
+    subgraph core["Shared core · app/engine"]
+        signal["crypto_signal<br/>EMA/RSI signal"]
+        trader["crypto_trader<br/>guarded order path"]
+        book["crypto_book<br/>paper position & PnL"]
+    end
+
+    mcp --> signal
+    loopA --> signal
+    loopB --> mcp
+    signal --> trader --> book
+    trader -->|"dry-run · value cap · audit log"| client["coindcx.py"]
+    client -->|"HTTPS · keys from .env"| api[("CoinDCX API<br/>market data · balances · orders")]
+
+    book --> state[("data/crypto/*.json")]
+    state --> dash["Dashboard<br/>React + /state API"]
 ```
 
 The signal is computed in **code** (deterministic, testable), not eyeballed off a
