@@ -20,8 +20,9 @@ from app.engine.crypto_signal import analyze_candles
 _SCAN_CONCURRENCY = 5  # max simultaneous candle reads per scan (bounded back-pressure)
 
 
-async def _signal_for(client: CoinDCXClient, sem: asyncio.Semaphore, market: str,
-                      pair: str, interval: str, limit: int) -> dict | None:
+async def _signal_for(
+    client: CoinDCXClient, sem: asyncio.Semaphore, market: str, pair: str, interval: str, limit: int
+) -> dict | None:
     """Read one market's candles (under the semaphore) and return its signal.
 
     Args:
@@ -46,7 +47,9 @@ async def _signal_for(client: CoinDCXClient, sem: asyncio.Semaphore, market: str
     return sig
 
 
-async def liquid_markets(client: CoinDCXClient, *, quote: str = "INR", n: int = 20) -> list[tuple[str, str]]:
+async def liquid_markets(
+    client: CoinDCXClient, *, quote: str = "INR", n: int = 20
+) -> list[tuple[str, str]]:
     """Return the ``n`` most-liquid ``(market, pair)`` pairs for a quote currency.
 
     Liquidity = 24h base volume × last price (quote-currency turnover), from one
@@ -61,11 +64,15 @@ async def liquid_markets(client: CoinDCXClient, *, quote: str = "INR", n: int = 
     Returns:
         ``[(market, pair), ...]`` ordered most-liquid first.
     """
-    pairs = {r["coindcx_name"]: r["pair"]
-             for r in await client.markets()
-             if r.get("coindcx_name", "").endswith(quote) and r.get("pair")}
-    volume = {t["market"]: float(t.get("volume", 0) or 0) * float(t.get("last_price", 0) or 0)
-              for t in await client.ticker()}
+    pairs = {
+        r["coindcx_name"]: r["pair"]
+        for r in await client.markets()
+        if r.get("coindcx_name", "").endswith(quote) and r.get("pair")
+    }
+    volume = {
+        t["market"]: float(t.get("volume", 0) or 0) * float(t.get("last_price", 0) or 0)
+        for t in await client.ticker()
+    }
     ranked = sorted(pairs, key=lambda m: volume.get(m, 0.0), reverse=True)[:n]
     return [(m, pairs[m]) for m in ranked]
 

@@ -12,9 +12,16 @@ class _FakeClient:
     def __init__(self, *_a, **_k):
         self.ticker = AsyncMock(return_value={"last_price": "100"})
         self.place_order = AsyncMock(return_value={"orders": [{"id": "abc"}]})
-        self.markets = AsyncMock(return_value=[
-            {"coindcx_name": "BTCINR", "pair": "I-BTC_INR", "min_quantity": 0.0001, "min_notional": 10},
-        ])
+        self.markets = AsyncMock(
+            return_value=[
+                {
+                    "coindcx_name": "BTCINR",
+                    "pair": "I-BTC_INR",
+                    "min_quantity": 0.0001,
+                    "min_notional": 10,
+                },
+            ]
+        )
         self.close = AsyncMock()
 
 

@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import json
 import time
+from typing import Any
 
 import httpx
 
@@ -68,7 +69,7 @@ class CoinDCXClient:
         self._client = httpx.AsyncClient(timeout=HTTP_TIMEOUT)
 
     @staticmethod
-    def _parse(resp: httpx.Response, path: str) -> dict | list:
+    def _parse(resp: httpx.Response, path: str) -> Any:
         """Decode a response, raising CoinDCXError on non-JSON or HTTP >= 400.
 
         Args:
@@ -91,7 +92,7 @@ class CoinDCXClient:
             raise CoinDCXError(f"{path} failed (HTTP {resp.status_code}): {detail}")
         return payload
 
-    async def _send(self, build) -> dict | list:
+    async def _send(self, build) -> Any:
         """Run a request with bounded exponential-backoff retries.
 
         Retries transient transport errors and 429/5xx statuses; the thunk is
@@ -118,10 +119,10 @@ class CoinDCXClient:
                     return self._parse(resp, path)
                 last = CoinDCXError(f"{path} transient HTTP {resp.status_code}")
             if attempt < MAX_RETRIES - 1:
-                await asyncio.sleep(BACKOFF_BASE_SECONDS * 2 ** attempt)
+                await asyncio.sleep(BACKOFF_BASE_SECONDS * 2**attempt)
         raise CoinDCXError(f"request failed after {MAX_RETRIES} attempts: {last}")
 
-    async def _public(self, base: str, path: str, params: dict | None = None) -> dict | list:
+    async def _public(self, base: str, path: str, params: dict | None = None) -> Any:
         """GET an unauthenticated endpoint (with retries).
 
         Args:
@@ -132,11 +133,13 @@ class CoinDCXClient:
         Returns:
             The decoded JSON payload.
         """
+
         async def build():
             return await self._client.get(f"{base}{path}", params=params), path
+
         return await self._send(build)
 
-    async def _private(self, path: str, body: dict | None = None) -> dict | list:
+    async def _private(self, path: str, body: dict | None = None) -> Any:
         """POST a signed endpoint (re-stamped + re-signed per attempt, with retries).
 
         Args:
@@ -162,6 +165,7 @@ class CoinDCXClient:
                 "X-AUTH-SIGNATURE": signature,
             }
             return await self._client.post(f"{BASE}{path}", content=raw, headers=headers), path
+
         return await self._send(build)
 
     # ----- Public market data ----------------------------------------------------
@@ -174,7 +178,7 @@ class CoinDCXClient:
         """
         return await self._public(BASE, "/exchange/v1/markets_details")
 
-    async def ticker(self, market: str | None = None) -> dict | list[dict]:
+    async def ticker(self, market: str | None = None) -> Any:
         """Latest ticker(s): last price, bid/ask, 24h change and volume.
 
         Args:
@@ -195,8 +199,15 @@ class CoinDCXClient:
                 return row
         raise CoinDCXError(f"ticker: market {market!r} not found")
 
-    async def candles(self, pair: str, interval: str = "5m", limit: int = 200,
-                      *, start_ms: int | None = None, end_ms: int | None = None) -> list[dict]:
+    async def candles(
+        self,
+        pair: str,
+        interval: str = "5m",
+        limit: int = 200,
+        *,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+    ) -> list[dict]:
         """OHLCV candles for a pair, oldest first.
 
         Args:
@@ -242,18 +253,19 @@ class CoinDCXClient:
         times = sorted(by_time)
         if len(times) < 2:
             return [by_time[t] for t in times]
-        step = times[1] - times[0]            # candle spacing inferred from the newest batch
+        step = times[1] - times[0]  # candle spacing inferred from the newest batch
         oldest = times[0]
         while len(by_time) < bars:
-            end = oldest - 1                  # the API ignores endTime alone — page explicit [start, end] windows
-            batch = await self.candles(pair, interval=interval, limit=1000,
-                                       start_ms=end - 1000 * step, end_ms=end)
+            end = oldest - 1  # the API ignores endTime alone — page explicit [start, end] windows
+            batch = await self.candles(
+                pair, interval=interval, limit=1000, start_ms=end - 1000 * step, end_ms=end
+            )
             if not batch:
                 break
             new_oldest = min(c["time"] for c in batch)
             by_time.update({c["time"]: c for c in batch})
             if new_oldest >= oldest:
-                break                         # no older data returned — history exhausted
+                break  # no older data returned — history exhausted
             oldest = new_oldest
         return [by_time[t] for t in sorted(by_time)][-bars:]
 
@@ -306,7 +318,9 @@ class CoinDCXClient:
             "market": market,
             "side": side,
             "order_type": order_type,
-            "total_quantity": _decimal(total_quantity),  # plain decimal — CoinDCX rejects scientific notation (2e-05)
+            "total_quantity": _decimal(
+                total_quantity
+            ),  # plain decimal — CoinDCX rejects scientific notation (2e-05)
         }
         if order_type == "limit_order":
             body["price_per_unit"] = _decimal(price_per_unit)

@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an idea or a strategy to test
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What are you trying to achieve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: checkboxes
+    id: strategy
+    attributes:
+      label: Is this a trading-strategy idea?
+      options:
+        - label: I understand strategies must pass walk-forward, out-of-sample validation (see edge-hunt-ledger.md) before deployment.

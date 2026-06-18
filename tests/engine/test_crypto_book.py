@@ -49,7 +49,7 @@ def test_full_sell_closes_position():
 def test_fee_nets_realised_pnl(monkeypatch):
     """A non-zero fee is charged on both legs and nets the realised PnL."""
     monkeypatch.setattr(crypto_book.settings, "crypto_fee_pct", 1.0)
-    crypto_book.record_fill("BTCINR", "buy", 1.0, 100.0)   # entry fee 1.0
+    crypto_book.record_fill("BTCINR", "buy", 1.0, 100.0)  # entry fee 1.0
     out = crypto_book.record_fill("BTCINR", "sell", 1.0, 100.0)  # exit fee 1.0
     assert out["gross_pnl"] == 0.0 and out["net_pnl"] == -2.0
 
@@ -57,11 +57,13 @@ def test_fee_nets_realised_pnl(monkeypatch):
 @pytest.mark.parametrize(
     "fills,exc_msg",
     [
-        ([("BTCINR", "sell", 1.0, 100.0)], "no shorting"),          # sell with nothing held
-        ([("BTCINR", "buy", 1.0, 100.0),
-          ("BTCINR", "sell", 2.0, 100.0)], "no shorting"),          # sell more than held
-        ([("BTCINR", "buy", 1.0, 2000.0)], "cash is free"),         # buy beyond cash
-        ([("BTCINR", "buy", 0.0, 100.0)], "positive quantity"),     # bad fill
+        ([("BTCINR", "sell", 1.0, 100.0)], "no shorting"),  # sell with nothing held
+        (
+            [("BTCINR", "buy", 1.0, 100.0), ("BTCINR", "sell", 2.0, 100.0)],
+            "no shorting",
+        ),  # sell more than held
+        ([("BTCINR", "buy", 1.0, 2000.0)], "cash is free"),  # buy beyond cash
+        ([("BTCINR", "buy", 0.0, 100.0)], "positive quantity"),  # bad fill
     ],
 )
 def test_record_fill_rejects(fills, exc_msg):
@@ -96,6 +98,6 @@ def test_scoreboard_counts_wins_and_net():
     crypto_book.record_fill("BTCINR", "buy", 1.0, 100.0)
     crypto_book.record_fill("BTCINR", "sell", 1.0, 120.0)  # +20 win
     crypto_book.record_fill("ETHINR", "buy", 1.0, 100.0)
-    crypto_book.record_fill("ETHINR", "sell", 1.0, 80.0)   # -20 loss
+    crypto_book.record_fill("ETHINR", "sell", 1.0, 80.0)  # -20 loss
     board = crypto_book.mark({})["scoreboard"]
     assert board == {"trades": 2, "wins": 1, "win_rate": 50.0, "net_pnl": 0.0}

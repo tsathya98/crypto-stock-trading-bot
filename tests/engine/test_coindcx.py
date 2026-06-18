@@ -36,7 +36,7 @@ def test_parse_returns_payload():
 @pytest.mark.parametrize(
     "resp",
     [
-        _resp({"error": "bad"}, status=422),                       # error status
+        _resp({"error": "bad"}, status=422),  # error status
         MagicMock(status_code=200, json=MagicMock(side_effect=ValueError)),  # non-JSON
     ],
 )
@@ -72,11 +72,13 @@ async def test_candle_history_pages_backward(monkeypatch):
     """candle_history pages older windows, de-dupes by time, and returns the newest ``bars`` oldest-first."""
     client = _client(monkeypatch)
     # newest batch, then an older batch, then a no-progress batch (history exhausted → stop).
-    client.candles = AsyncMock(side_effect=[
-        [{"time": 300}, {"time": 400}],   # first (newest 1000) call
-        [{"time": 100}, {"time": 200}],   # paged-back window
-        [{"time": 100}],                  # no older data → loop breaks
-    ])
+    client.candles = AsyncMock(
+        side_effect=[
+            [{"time": 300}, {"time": 400}],  # first (newest 1000) call
+            [{"time": 100}, {"time": 200}],  # paged-back window
+            [{"time": 100}],  # no older data → loop breaks
+        ]
+    )
     out = await client.candle_history("I-BTC_INR", "4h", bars=3)
     assert [c["time"] for c in out] == [200, 300, 400]  # oldest-first, trimmed to the newest 3
 
@@ -84,10 +86,14 @@ async def test_candle_history_pages_backward(monkeypatch):
 async def test_funding_rates_keys_by_market(monkeypatch):
     """funding_rates flattens the snapshot to {futures_market: funding_rate}, skipping rows without fr."""
     client = _client(monkeypatch)
-    client._client.get.return_value = _resp({"prices": {
-        "B-BTC_USDT": {"mkt": "BTCUSDT", "fr": 0.0001},
-        "B-ETH_USDT": {"mkt": "ETHUSDT"},  # no funding rate → skipped
-    }})
+    client._client.get.return_value = _resp(
+        {
+            "prices": {
+                "B-BTC_USDT": {"mkt": "BTCUSDT", "fr": 0.0001},
+                "B-ETH_USDT": {"mkt": "ETHUSDT"},  # no funding rate → skipped
+            }
+        }
+    )
     assert await client.funding_rates() == {"BTCUSDT": 0.0001}
 
 
@@ -116,8 +122,9 @@ async def test_send_retries_transient_status(monkeypatch):
     """A 503 is retried and the following success is returned."""
     monkeypatch.setattr("app.engine.coindcx.asyncio.sleep", AsyncMock())
     client = _client(monkeypatch)
-    client._client.get = AsyncMock(side_effect=[_resp({"e": 1}, status=503),
-                                                _resp([{"market": "BTCINR"}])])
+    client._client.get = AsyncMock(
+        side_effect=[_resp({"e": 1}, status=503), _resp([{"market": "BTCINR"}])]
+    )
     assert await client.ticker("BTCINR") == {"market": "BTCINR"}
     assert client._client.get.await_count == 2
 

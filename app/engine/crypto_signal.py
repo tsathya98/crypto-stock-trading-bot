@@ -7,6 +7,8 @@ market the exact same way. Widening the "eyes" (MACD, Bollinger, volume) means
 extending this, not adding a chart scraper.
 """
 
+from typing import Any
+
 
 def ema(values: list[float], period: int) -> float:
     """Exponential moving average at the end of a series (oldest first).
@@ -44,7 +46,9 @@ def ema_series(values: list[float], period: int) -> list[float]:
     return out
 
 
-def macd(values: list[float], fast: int = 12, slow: int = 26, signal: int = 9) -> tuple[float, float]:
+def macd(
+    values: list[float], fast: int = 12, slow: int = 26, signal: int = 9
+) -> tuple[float, float]:
     """MACD line and signal line at the end of a series (oldest first).
 
     MACD line = EMA(fast) − EMA(slow); signal line = EMA(MACD line, ``signal``).
@@ -103,7 +107,7 @@ def atr(candles: list[dict], period: int = 14) -> float:
     if len(candles) < period + 1:
         return 0.0
     trs = []
-    for prev, cur in zip(candles[-period - 1:-1], candles[-period:]):
+    for prev, cur in zip(candles[-period - 1 : -1], candles[-period:]):
         high, low, prev_close = float(cur["high"]), float(cur["low"]), float(prev["close"])
         trs.append(max(high - low, abs(high - prev_close), abs(low - prev_close)))
     return sum(trs) / period
@@ -111,15 +115,27 @@ def atr(candles: list[dict], period: int = 14) -> float:
 
 # Tunable signal parameters — defaults reproduce the live signal exactly. The
 # walk-forward optimiser grid-searches a subset of these; the live loop uses defaults.
-SIGNAL_DEFAULTS = {
-    "ema_fast": 9, "ema_slow": 21, "ema_regime": 50,   # trend / regime EMA periods
-    "rsi_period": 14, "rsi_buy": 55, "rsi_sell": 45,   # momentum gate thresholds
-    "atr_period": 14, "atr_stop_mult": 1.5, "atr_target_mult": 2.25,
-    "macd_fast": 12, "macd_slow": 26, "macd_signal": 9, "use_macd": False,  # MACD line > signal confirms a BUY
-    "vol_period": 20, "use_volume": False,             # last volume above its average confirms a BUY
-    "mode": "trend",                                   # "trend" (momentum) | "reversion" (oversold dips) | "slowtrend" (regime hold) | "emacross" (dual-EMA crossover)
-    "rsi_oversold": 30, "reversion_regime": True,      # reversion: BUY when RSI ≤ oversold (optionally only in an uptrend)
-    "use_vol_regime": False, "vol_regime_max": 0.05,   # volatility gating: only BUY when ATR/price ≤ ceiling (skip chaos)
+SIGNAL_DEFAULTS: dict[str, Any] = {
+    "ema_fast": 9,
+    "ema_slow": 21,
+    "ema_regime": 50,  # trend / regime EMA periods
+    "rsi_period": 14,
+    "rsi_buy": 55,
+    "rsi_sell": 45,  # momentum gate thresholds
+    "atr_period": 14,
+    "atr_stop_mult": 1.5,
+    "atr_target_mult": 2.25,
+    "macd_fast": 12,
+    "macd_slow": 26,
+    "macd_signal": 9,
+    "use_macd": False,  # MACD line > signal confirms a BUY
+    "vol_period": 20,
+    "use_volume": False,  # last volume above its average confirms a BUY
+    "mode": "trend",  # "trend" (momentum) | "reversion" (oversold dips) | "slowtrend" (regime hold) | "emacross" (dual-EMA crossover)
+    "rsi_oversold": 30,
+    "reversion_regime": True,  # reversion: BUY when RSI ≤ oversold (optionally only in an uptrend)
+    "use_vol_regime": False,
+    "vol_regime_max": 0.05,  # volatility gating: only BUY when ATR/price ≤ ceiling (skip chaos)
 }
 
 
@@ -153,13 +169,18 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
     ema_regime, r = ema(closes, p["ema_regime"]), rsi(closes, p["rsi_period"])
     atr_val = atr(candles, p["atr_period"]) or price * 0.01  # absolute price units; small fallback
     trend_up = ema_fast > ema_slow
-    regime_up = price > ema_regime     # higher-timeframe trend filter
+    regime_up = price > ema_regime  # higher-timeframe trend filter
     if p["mode"] == "emacross":
         # Pure dual-EMA crossover (no regime/RSI/stop): long while the fast EMA is above
         # the slow EMA, exit on the down-cross. The classic 9/21, 20/55 and 50/200 "golden
         # cross" systems. exit_on_signal drives the exit; stop/target are unused here.
         if trend_up:
-            side, conf, stop, target = "BUY", min(1.0, 0.5 + abs(ema_fast - ema_slow) / price), 0.0, 0.0
+            side, conf, stop, target = (
+                "BUY",
+                min(1.0, 0.5 + abs(ema_fast - ema_slow) / price),
+                0.0,
+                0.0,
+            )
         else:
             side, conf, stop, target = "SELL", 0.5, 0.0, 0.0
         reason = f"emacross: EMA{p['ema_fast']} {'>' if trend_up else '<='} EMA{p['ema_slow']}"
@@ -185,31 +206,50 @@ def analyze_candles(candles: list[dict], params: dict | None = None) -> dict:
             target = ema_slow if ema_slow > price else price + p["atr_target_mult"] * atr_val
         else:
             side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
-        reason = (f"reversion: RSI {r:.0f} {'≤' if bull else '>'} {p['rsi_oversold']}"
-                  + (f", {'above' if regime_up else 'below'} EMA{p['ema_regime']}" if p["reversion_regime"] else ""))
+        reason = f"reversion: RSI {r:.0f} {'≤' if bull else '>'} {p['rsi_oversold']}" + (
+            f", {'above' if regime_up else 'below'} EMA{p['ema_regime']}"
+            if p["reversion_regime"]
+            else ""
+        )
     else:
-        confirms = True                # optional MACD / volume confirmation on the long side
+        confirms = True  # optional MACD / volume confirmation on the long side
         if p["use_macd"]:
             macd_line, macd_sig = macd(closes, p["macd_fast"], p["macd_slow"], p["macd_signal"])
             confirms = confirms and macd_line > macd_sig
         if p["use_volume"]:
             vols = [float(c.get("volume") or 0) for c in candles]
             if len(vols) > p["vol_period"]:
-                confirms = confirms and vols[-1] >= sum(vols[-p["vol_period"] - 1:-1]) / p["vol_period"]
-        if p["use_vol_regime"]:                        # only trade when volatility is calm enough
+                confirms = (
+                    confirms and vols[-1] >= sum(vols[-p["vol_period"] - 1 : -1]) / p["vol_period"]
+                )
+        if p["use_vol_regime"]:  # only trade when volatility is calm enough
             confirms = confirms and atr_val / price <= p["vol_regime_max"]
         bull = regime_up and trend_up and r >= p["rsi_buy"] and confirms
         bear = (not trend_up) and r <= p["rsi_sell"]  # informational only — spot is long-only
         if bull:
-            side, conf = "BUY", min(1.0, 0.4 + (r - p["rsi_buy"]) / 90 + abs(ema_fast - ema_slow) / price)
-            stop, target = price - p["atr_stop_mult"] * atr_val, price + p["atr_target_mult"] * atr_val
+            side, conf = (
+                "BUY",
+                min(1.0, 0.4 + (r - p["rsi_buy"]) / 90 + abs(ema_fast - ema_slow) / price),
+            )
+            stop, target = (
+                price - p["atr_stop_mult"] * atr_val,
+                price + p["atr_target_mult"] * atr_val,
+            )
         elif bear:
-            side, conf = "SELL", min(1.0, 0.4 + (p["rsi_sell"] - r) / 90 + abs(ema_fast - ema_slow) / price)
-            stop, target = price + p["atr_stop_mult"] * atr_val, price - p["atr_target_mult"] * atr_val
+            side, conf = (
+                "SELL",
+                min(1.0, 0.4 + (p["rsi_sell"] - r) / 90 + abs(ema_fast - ema_slow) / price),
+            )
+            stop, target = (
+                price + p["atr_stop_mult"] * atr_val,
+                price - p["atr_target_mult"] * atr_val,
+            )
         else:
             side, conf, stop, target = "FLAT", 0.25, 0.0, 0.0
-        reason = (f"{'above' if regime_up else 'below'} EMA{p['ema_regime']}, "
-                  f"EMA{p['ema_fast']} {'>' if trend_up else '<='} EMA{p['ema_slow']}, RSI {r:.0f}")
+        reason = (
+            f"{'above' if regime_up else 'below'} EMA{p['ema_regime']}, "
+            f"EMA{p['ema_fast']} {'>' if trend_up else '<='} EMA{p['ema_slow']}, RSI {r:.0f}"
+        )
     return {
         "price": round(price, 4),
         "ema9": round(ema_fast, 4),

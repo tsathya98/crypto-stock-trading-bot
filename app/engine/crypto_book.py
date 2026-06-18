@@ -7,10 +7,10 @@ closed) trades. ``mark`` values the open positions against live prices and
 appends an equity snapshot, so the agent can prove a signal on paper before any
 real rupee is risked.
 
-Two JSON files under ``data/crypto/`` — the source of truth the (future)
-no-backend frontend reads:
+Three JSON files under ``data/crypto/`` — the source of truth the dashboard reads:
   * ``positions.json`` — the authoritative book (cash, open, closed, realised PnL).
   * ``equity.json``    — the equity time series (one snapshot per ``mark``).
+  * ``marks.json``     — the last marked view (per-position live PnL).
 
 Spot crypto is long-only: you can only ``sell`` what you ``buy`` first, so a sell
 beyond the held quantity is rejected (no shorting). Fees (``crypto_fee_pct``) are
@@ -96,16 +96,25 @@ def record_fill(market: str, side: str, qty: float, price: float) -> dict:
                 f"buy needs {value + fee:.2f} but only {book['cash']:.2f} {settings.crypto_quote} cash is free"
             )
         if pos is None:
-            pos = {"market": market, "qty": 0.0, "avg_entry": 0.0, "fees": 0.0,
-                   "opened_ts": int(time.time() * 1000)}
+            pos = {
+                "market": market,
+                "qty": 0.0,
+                "avg_entry": 0.0,
+                "fees": 0.0,
+                "opened_ts": int(time.time() * 1000),
+            }
             book["open"][market] = pos
         new_qty = pos["qty"] + qty
         pos["avg_entry"] = (pos["avg_entry"] * pos["qty"] + value) / new_qty
         pos["qty"] = new_qty
         pos["fees"] += fee
         book["cash"] -= value + fee
-        result = {"action": "buy", "market": market, "qty": round(qty, 8),
-                  "avg_entry": round(pos["avg_entry"], 4)}
+        result = {
+            "action": "buy",
+            "market": market,
+            "qty": round(qty, 8),
+            "avg_entry": round(pos["avg_entry"], 4),
+        }
     else:
         if pos is None or qty > pos["qty"] + _DUST:
             held = pos["qty"] if pos else 0.0
@@ -177,13 +186,15 @@ def mark(prices: dict[str, float]) -> dict:
         pnl = (last - pos["avg_entry"]) * pos["qty"]
         positions_value += value
         unrealised += pnl
-        open_marked.append({
-            **pos,
-            "last_price": round(last, 4),
-            "value": round(value, 2),
-            "unrealised_pnl": round(pnl, 2),
-            "priced": priced,
-        })
+        open_marked.append(
+            {
+                **pos,
+                "last_price": round(last, 4),
+                "value": round(value, 2),
+                "unrealised_pnl": round(pnl, 2),
+                "priced": priced,
+            }
+        )
     equity = book["cash"] + positions_value
     snap = {
         "ts": int(time.time() * 1000),
@@ -204,7 +215,9 @@ def mark(prices: dict[str, float]) -> dict:
         "equity": round(equity, 2),
         "realised_pnl": round(book["realised_pnl"], 2),
         "unrealised_pnl": round(unrealised, 2),
-        "return_pct": round((equity / book["starting_cash"] - 1) * 100, 2) if book["starting_cash"] else 0.0,
+        "return_pct": round((equity / book["starting_cash"] - 1) * 100, 2)
+        if book["starting_cash"]
+        else 0.0,
         "open": open_marked,
         "closed": list(reversed(book["closed"])),
         "scoreboard": _scoreboard(book["closed"]),

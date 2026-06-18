@@ -11,7 +11,7 @@ before a single rupee goes live. A strategy that loses to buy-and-hold in backte
 will lose faster on autopilot, not slower.
 """
 
-from app.engine.crypto_signal import analyze_candles, atr
+from app.engine.crypto_signal import analyze_candles
 
 
 def backtest_market(
@@ -65,31 +65,43 @@ def backtest_market(
         price, high, low = float(c["close"]), float(c["high"]), float(c["low"])
         ts = c.get("time", i)
         if i >= warmup:
-            sig = analyze_candles(candles[:i + 1], params) if (not pos or exit_on_signal) else None
+            sig = analyze_candles(candles[: i + 1], params) if (not pos or exit_on_signal) else None
             if pos:
                 pos["hw"] = max(pos["hw"], high)
-                if pos["stop"]:                                         # ratchet only a real stop (slowtrend uses none)
+                if pos["stop"]:  # ratchet only a real stop (slowtrend uses none)
                     pos["stop"] = max(pos["stop"], pos["hw"] - atr_trail_mult * pos["atr"])
                 exit_price = None
-                if pos["stop"] and low <= pos["stop"]:                  # stop first (pessimistic)
+                if pos["stop"] and low <= pos["stop"]:  # stop first (pessimistic)
                     exit_price = pos["stop"]
                 elif take_profit and pos["target"] and high >= pos["target"]:
-                    exit_price = pos["target"]                          # bank the reversion bounce
-                elif exit_on_signal and sig["side"] != "BUY":
-                    exit_price = price                                  # regime flipped — exit at close
+                    exit_price = pos["target"]  # bank the reversion bounce
+                elif exit_on_signal and sig is not None and sig["side"] != "BUY":
+                    exit_price = price  # regime flipped — exit at close
                 if exit_price is not None:
                     proceeds = pos["qty"] * exit_price
                     cash = proceeds - proceeds * fee_pct / 100
-                    trades.append({"entry": round(pos["entry"], 4), "exit": round(exit_price, 4),
-                                   "net_pnl": round(cash - pos["cost"], 2)})
+                    trades.append(
+                        {
+                            "entry": round(pos["entry"], 4),
+                            "exit": round(exit_price, 4),
+                            "net_pnl": round(cash - pos["cost"], 2),
+                        }
+                    )
                     pos = None
             if not pos:
-                if sig is None:                                        # just closed a stop/TP exit this bar
-                    sig = analyze_candles(candles[:i + 1], params)
+                if sig is None:  # just closed a stop/TP exit this bar
+                    sig = analyze_candles(candles[: i + 1], params)
                 if sig["side"] == "BUY" and sig["confidence"] >= min_confidence:
                     qty = (cash - cash * fee_pct / 100) / price
-                    pos = {"entry": price, "qty": qty, "cost": cash, "stop": sig["stop"],
-                           "target": sig["target"], "atr": sig["atr"] or price * 0.01, "hw": price}
+                    pos = {
+                        "entry": price,
+                        "qty": qty,
+                        "cost": cash,
+                        "stop": sig["stop"],
+                        "target": sig["target"],
+                        "atr": sig["atr"] or price * 0.01,
+                        "hw": price,
+                    }
                     cash = 0.0
         equity.append({"ts": ts, "equity": round(cash + (pos["qty"] * price if pos else 0.0), 2)})
         if pos:
@@ -99,8 +111,13 @@ def backtest_market(
         price = float(candles[-1]["close"])
         proceeds = pos["qty"] * price
         cash = proceeds - proceeds * fee_pct / 100
-        trades.append({"entry": round(pos["entry"], 4), "exit": round(price, 4),
-                       "net_pnl": round(cash - pos["cost"], 2)})
+        trades.append(
+            {
+                "entry": round(pos["entry"], 4),
+                "exit": round(price, 4),
+                "net_pnl": round(cash - pos["cost"], 2),
+            }
+        )
 
     return _metrics(trades, equity, start_cash, cash, candles, warmup, bars_in_pos)
 
@@ -142,7 +159,9 @@ def _metrics(trades, equity, start_cash, final_cash, candles, warmup, bars_in_po
         "return_pct": round(return_pct, 2),
         "buy_hold_pct": round(buy_hold, 2),
         "beats_buy_hold": return_pct > buy_hold,
-        **risk_metrics(eqs, ts),                            # max_drawdown_pct, cagr_pct, sharpe, sortino, calmar, volatility_pct
+        **risk_metrics(
+            eqs, ts
+        ),  # max_drawdown_pct, cagr_pct, sharpe, sortino, calmar, volatility_pct
         "exposure_pct": round(bars_in_pos / len(equity) * 100, 1) if equity else 0.0,
         "equity": equity,
     }
@@ -163,26 +182,38 @@ def risk_metrics(eqs: list[float], ts: list) -> dict:
         ``{max_drawdown_pct, cagr_pct, sharpe, sortino, calmar, volatility_pct}``.
     """
     if len(eqs) < 2:
-        return {"max_drawdown_pct": 0.0, "cagr_pct": 0.0, "sharpe": 0.0,
-                "sortino": 0.0, "calmar": 0.0, "volatility_pct": 0.0}
+        return {
+            "max_drawdown_pct": 0.0,
+            "cagr_pct": 0.0,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "calmar": 0.0,
+            "volatility_pct": 0.0,
+        }
     peak, maxdd = eqs[0], 0.0
     for v in eqs:
         peak = max(peak, v)
         maxdd = max(maxdd, (peak - v) / peak * 100 if peak > 0 else 0.0)
-    ppy, years = _annualization(ts)                         # periods/year + elapsed years from the ts series
+    ppy, years = _annualization(ts)  # periods/year + elapsed years from the ts series
     rets = [eqs[i] / eqs[i - 1] - 1 for i in range(1, len(eqs)) if eqs[i - 1] > 0]
     mean = sum(rets) / len(rets) if rets else 0.0
     std = (sum((r - mean) ** 2 for r in rets) / len(rets)) ** 0.5 if rets else 0.0
     downs = [r for r in rets if r < 0]
     dstd = (sum(r * r for r in downs) / len(downs)) ** 0.5 if downs else 0.0
-    cagr = ((eqs[-1] / eqs[0]) ** (1 / years) - 1) * 100 if years > 0 and eqs[0] > 0 and eqs[-1] > 0 else 0.0
+    cagr = (
+        ((eqs[-1] / eqs[0]) ** (1 / years) - 1) * 100
+        if years > 0 and eqs[0] > 0 and eqs[-1] > 0
+        else 0.0
+    )
     return {
         "max_drawdown_pct": round(maxdd, 2),
         "cagr_pct": round(cagr, 2),
-        "sharpe": round(mean / std * ppy ** 0.5, 2) if std > 0 else 0.0,   # rf~0 is fine at this horizon
-        "sortino": round(mean / dstd * ppy ** 0.5, 2) if dstd > 0 else 0.0,
+        "sharpe": round(mean / std * ppy**0.5, 2)
+        if std > 0
+        else 0.0,  # rf~0 is fine at this horizon
+        "sortino": round(mean / dstd * ppy**0.5, 2) if dstd > 0 else 0.0,
         "calmar": round(cagr / maxdd, 2) if maxdd > 0 else 0.0,
-        "volatility_pct": round(std * ppy ** 0.5 * 100, 2),
+        "volatility_pct": round(std * ppy**0.5 * 100, 2),
     }
 
 
@@ -201,8 +232,8 @@ def _annualization(ts: list) -> tuple[float, float]:
     if len(ts) < 2:
         return 365.0, 0.0
     span = ts[-1] - ts[0]
-    if span > 10 ** 9:                                      # epoch milliseconds
+    if span > 10**9:  # epoch milliseconds
         sec = span / 1000.0
         bar_sec = sec / (len(ts) - 1)
         return (365.25 * 24 * 3600) / bar_sec, sec / (365.25 * 24 * 3600)
-    return 365.0, span / 365.0                              # bar indices → assume daily
+    return 365.0, span / 365.0  # bar indices → assume daily

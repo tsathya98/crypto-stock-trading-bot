@@ -35,7 +35,9 @@ sys.path.insert(0, str(ROOT))
 from app.config.settings import settings
 
 DIST = ROOT / "frontend" / "dist"  # built Vite + React app (run `npm run build` in frontend/)
-EDGE_RESULTS = ROOT / "docs" / "research" / "edge-results.json"  # edge-hunt verdicts (Strategy Lab tab)
+EDGE_RESULTS = (
+    ROOT / "docs" / "research" / "edge-results.json"
+)  # edge-hunt verdicts (Strategy Lab tab)
 CRYPTO = settings.data_dir / "crypto"
 JOURNAL = ROOT / "agent" / "JOURNAL.md"
 SUMMARY = ROOT / "agent" / "SUMMARY.md"
@@ -139,9 +141,21 @@ def _narrate_loop(interval: float, model: str) -> None:
     while True:
         try:
             subprocess.run(
-                ["claude", "-p", NARRATE_PROMPT, "--permission-mode", "auto",
-                 "--allowedTools", NARRATE_TOOLS, "--model", model],
-                cwd=ROOT, capture_output=True, text=True, timeout=180,
+                [
+                    "claude",
+                    "-p",
+                    NARRATE_PROMPT,
+                    "--permission-mode",
+                    "auto",
+                    "--allowedTools",
+                    NARRATE_TOOLS,
+                    "--model",
+                    model,
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=180,
             )
         except Exception as exc:  # never let narration kill the dashboard
             print(f"[dashboard] narrate error: {exc!r}", flush=True)
@@ -153,14 +167,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--narrate", action="store_true", help="LLM-write agent/SUMMARY.md periodically")
+    parser.add_argument(
+        "--narrate", action="store_true", help="LLM-write agent/SUMMARY.md periodically"
+    )
     parser.add_argument("--narrate-interval", type=float, default=600.0)
     parser.add_argument("--model", default="opus")
     args = parser.parse_args()
 
     if args.narrate:
-        threading.Thread(target=_narrate_loop, args=(args.narrate_interval, args.model),
-                         daemon=True).start()
+        threading.Thread(
+            target=_narrate_loop, args=(args.narrate_interval, args.model), daemon=True
+        ).start()
         print(f"[dashboard] narrator on (every {args.narrate_interval:.0f}s)", flush=True)
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)

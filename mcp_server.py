@@ -56,10 +56,10 @@ async def get_markets(quote: str = "") -> list[dict]:
     return [
         {
             "market": r.get("coindcx_name"),
-            "base": r.get("target_currency_short_name"),    # the coin, e.g. BTC
-            "quote": r.get("base_currency_short_name"),     # pay-with ccy, e.g. INR
+            "base": r.get("target_currency_short_name"),  # the coin, e.g. BTC
+            "quote": r.get("base_currency_short_name"),  # pay-with ccy, e.g. INR
             "min_quantity": r.get("min_quantity"),
-            "min_notional": r.get("min_notional"),          # min order value in quote ccy
+            "min_notional": r.get("min_notional"),  # min order value in quote ccy
         }
         for r in rows
         if r.get("base_currency_short_name", "").upper() == quote and r.get("status") == "active"
@@ -135,8 +135,11 @@ async def scan(quote: str = "", interval: str = "1h", top_n: int = 8) -> list[di
     client = CoinDCXClient()
     try:
         return await scan_markets(
-            client, quote=(quote or settings.crypto_quote).upper(), interval=interval,
-            universe=settings.crypto_scan_universe, top_n=top_n,
+            client,
+            quote=(quote or settings.crypto_quote).upper(),
+            interval=interval,
+            universe=settings.crypto_scan_universe,
+            top_n=top_n,
             min_confidence=settings.crypto_min_confidence,
         )
     finally:
@@ -156,7 +159,11 @@ async def get_balance() -> list[dict]:
     finally:
         await client.close()
     return [
-        {"currency": r["currency"], "balance": float(r["balance"]), "locked": float(r["locked_balance"])}
+        {
+            "currency": r["currency"],
+            "balance": float(r["balance"]),
+            "locked": float(r["locked_balance"]),
+        }
         for r in rows
         if float(r["balance"]) or float(r["locked_balance"])
     ]

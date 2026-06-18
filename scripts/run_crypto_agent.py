@@ -6,7 +6,7 @@ manages trailing-stop / target / kill-switch exits. Honours ``crypto_dry_run``
 
 Usage:  uv run python scripts/run_crypto_agent.py
 Tune via .env: CRYPTO_WATCHLIST, CRYPTO_LOOP_INTERVAL, CRYPTO_MIN_CONFIDENCE,
-CRYPTO_MAX_POSITIONS, CRYPTO_TRAIL_PCT, CRYPTO_MAX_DRAWDOWN_PCT, CRYPTO_DRY_RUN.
+CRYPTO_MAX_POSITIONS, CRYPTO_ATR_TRAIL_MULT, CRYPTO_MAX_DRAWDOWN_PCT, CRYPTO_DRY_RUN.
 """
 
 import asyncio

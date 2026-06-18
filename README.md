@@ -1,5 +1,12 @@
 # Crypto Trading Agent — CoinDCX × Claude (MCP)
 
+[![CI](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/ci.yml)
+[![Security](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/security.yml/badge.svg)](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/security.yml)
+[![CodeQL](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/codeql.yml/badge.svg)](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org)
+[![Code style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+
 A **24/7 crypto trading agent** you run on your own machine. A local
 [MCP](https://modelcontextprotocol.io) server gives Claude **eyes + hands** on
 [CoinDCX](https://coindcx.com): it reads the live market, computes a deterministic

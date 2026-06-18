@@ -45,10 +45,10 @@ async def market_row(client: CoinDCXClient, market: str) -> dict:
         CoinDCXError: If the market is not found in the exchange's market list.
     """
     if not _markets:
-        for row in await client.markets():
-            name = row.get("coindcx_name")
+        for entry in await client.markets():
+            name = entry.get("coindcx_name")
             if name:
-                _markets[name] = row
+                _markets[name] = entry
     row = _markets.get(market)
     if row is None:
         raise CoinDCXError(f"unknown market {market!r} — call get_markets to list valid ones")
@@ -109,7 +109,9 @@ async def execute_order(
     if quantity <= 0:
         raise CoinDCXError("quantity must be positive")
     if order_type not in ("market_order", "limit_order"):
-        raise CoinDCXError(f"order_type must be 'market_order' or 'limit_order', got {order_type!r}")
+        raise CoinDCXError(
+            f"order_type must be 'market_order' or 'limit_order', got {order_type!r}"
+        )
     if order_type == "limit_order" and price <= 0:
         raise CoinDCXError("a limit_order needs a positive price")
 

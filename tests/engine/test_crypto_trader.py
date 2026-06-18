@@ -14,9 +14,16 @@ class _FakeClient:
     def __init__(self):
         self.ticker = AsyncMock(return_value={"last_price": "100"})
         self.place_order = AsyncMock(return_value={"orders": [{"id": "abc"}]})
-        self.markets = AsyncMock(return_value=[
-            {"coindcx_name": "BTCINR", "pair": "I-BTC_INR", "min_quantity": 0.0001, "min_notional": 10},
-        ])
+        self.markets = AsyncMock(
+            return_value=[
+                {
+                    "coindcx_name": "BTCINR",
+                    "pair": "I-BTC_INR",
+                    "min_quantity": 0.0001,
+                    "min_notional": 10,
+                },
+            ]
+        )
         self.close = AsyncMock()
 
 
@@ -54,18 +61,20 @@ async def test_exit_bypasses_cap(monkeypatch, fake):
     """An is_exit sell is allowed through even above the cap (must flatten)."""
     await crypto_trader.execute_order(fake, "BTCINR", "buy", 2.0)  # hold 2 @ 100
     monkeypatch.setattr(crypto_trader.settings, "crypto_max_order_value", 50.0)
-    out = await crypto_trader.execute_order(fake, "BTCINR", "sell", 2.0, is_exit=True)  # 200 > 50, ok
+    out = await crypto_trader.execute_order(
+        fake, "BTCINR", "sell", 2.0, is_exit=True
+    )  # 200 > 50, ok
     assert out["status"] == "simulated" and out["position"]["action"] == "sell"
 
 
 @pytest.mark.parametrize(
     "side,qty,otype,price",
     [
-        ("hold", 1.0, "market_order", 0.0),       # bad side
-        ("buy", 0.0, "market_order", 0.0),        # non-positive qty
-        ("buy", 1.0, "stop_order", 0.0),          # bad order type
-        ("buy", 1.0, "limit_order", 0.0),         # limit without price
-        ("buy", 0.00001, "market_order", 0.0),    # below min_quantity (0.0001)
+        ("hold", 1.0, "market_order", 0.0),  # bad side
+        ("buy", 0.0, "market_order", 0.0),  # non-positive qty
+        ("buy", 1.0, "stop_order", 0.0),  # bad order type
+        ("buy", 1.0, "limit_order", 0.0),  # limit without price
+        ("buy", 0.00001, "market_order", 0.0),  # below min_quantity (0.0001)
     ],
 )
 async def test_rejects_bad_input(fake, side, qty, otype, price):
@@ -85,9 +94,19 @@ async def test_live_places(monkeypatch, fake):
 
 async def test_quantises_to_step(fake):
     """A raw quantity is rounded to the market's lot step before the order is sized."""
-    fake.markets = AsyncMock(return_value=[
-        {"coindcx_name": "BTCINR", "pair": "I-BTC_INR", "min_quantity": 1e-05,
-         "min_notional": 0, "step": 1e-05, "target_currency_precision": 5},
-    ])
-    out = await crypto_trader.execute_order(fake, "BTCINR", "buy", 0.000018837)  # → nearest step 2e-05
+    fake.markets = AsyncMock(
+        return_value=[
+            {
+                "coindcx_name": "BTCINR",
+                "pair": "I-BTC_INR",
+                "min_quantity": 1e-05,
+                "min_notional": 0,
+                "step": 1e-05,
+                "target_currency_precision": 5,
+            },
+        ]
+    )
+    out = await crypto_trader.execute_order(
+        fake, "BTCINR", "buy", 0.000018837
+    )  # → nearest step 2e-05
     assert out["quantity"] == 2e-05

@@ -15,13 +15,15 @@ from itertools import product
 
 # Rotation parameter grid for the walk-forward optimiser.
 ROTATION_GRID: dict[str, list] = {
-    "lookback": [14, 30, 60],       # trailing-return ranking window (bars)
-    "hold_top": [1, 2, 3],          # how many top coins to hold equal-weight
-    "rebalance_every": [7, 14],     # bars between re-rankings
+    "lookback": [14, 30, 60],  # trailing-return ranking window (bars)
+    "hold_top": [1, 2, 3],  # how many top coins to hold equal-weight
+    "rebalance_every": [7, 14],  # bars between re-rankings
 }
 
 
-def _closes_aligned(candles_by_market: dict[str, list[dict]]) -> tuple[list[str], dict[str, list[float]], int]:
+def _closes_aligned(
+    candles_by_market: dict[str, list[dict]],
+) -> tuple[list[str], dict[str, list[float]], int]:
     """Align all markets to a common length (trimmed from the most-recent end).
 
     Args:
@@ -69,7 +71,9 @@ def backtest_rotation(
     """
     markets, closes, n = _closes_aligned(candles_by_market)
     warmup = warmup if warmup is not None else lookback + 1
-    cash, holdings, current = start_cash, {}, []
+    cash = start_cash
+    holdings: dict[str, float] = {}
+    current: list[str] = []
     equity: list[float] = []
     rebalances = 0
 
@@ -78,14 +82,17 @@ def backtest_rotation(
         if i < warmup or (i - warmup) % rebalance_every != 0:
             continue
         scores = {m: closes[m][i] / closes[m][i - lookback] - 1 for m in markets}
-        target = [m for m in sorted(markets, key=lambda x: scores[x], reverse=True)[:hold_top]
-                  if scores[m] > 0]
+        target = [
+            m
+            for m in sorted(markets, key=lambda x: scores[x], reverse=True)[:hold_top]
+            if scores[m] > 0
+        ]
         if target == current:
             continue
-        for m in list(holdings):                                   # liquidate to cash (fee)
+        for m in list(holdings):  # liquidate to cash (fee)
             cash += holdings[m] * closes[m][i] * (1 - fee_pct / 100)
         holdings = {}
-        if target:                                                 # buy new set equal-weight (fee)
+        if target:  # buy new set equal-weight (fee)
             alloc = cash / len(target)
             holdings = {m: (alloc * (1 - fee_pct / 100)) / closes[m][i] for m in target}
             cash = 0.0
@@ -154,22 +161,35 @@ def walk_forward_rotation(
     while start + train + test <= n:
         train_slice = _slice(start, start + train)
         best_combo, best_m = max(
-            ((c, backtest_rotation(train_slice, **c, fee_pct=fee_pct, start_cash=start_cash, warmup=warmup))
-             for c in combos),
+            (
+                (
+                    c,
+                    backtest_rotation(
+                        train_slice, **c, fee_pct=fee_pct, start_cash=start_cash, warmup=warmup
+                    ),
+                )
+                for c in combos
+            ),
             key=lambda cm: cm[1]["return_pct"],
         )
-        test_slice = _slice(start + train - warmup, start + train + test)  # warmup prefix + test bars
-        tm = backtest_rotation(test_slice, **best_combo, fee_pct=fee_pct, start_cash=start_cash, warmup=warmup)
+        test_slice = _slice(
+            start + train - warmup, start + train + test
+        )  # warmup prefix + test bars
+        tm = backtest_rotation(
+            test_slice, **best_combo, fee_pct=fee_pct, start_cash=start_cash, warmup=warmup
+        )
         eq_mult *= 1 + tm["return_pct"] / 100
         bh_mult *= 1 + tm["universe_hold_pct"] / 100
         oos_rebalances += tm["rebalances"]
-        windows.append({
-            "start": start,
-            "params": best_combo,
-            "train_return_pct": best_m["return_pct"],
-            "test_return_pct": tm["return_pct"],
-            "test_universe_hold_pct": tm["universe_hold_pct"],
-        })
+        windows.append(
+            {
+                "start": start,
+                "params": best_combo,
+                "train_return_pct": best_m["return_pct"],
+                "test_return_pct": tm["return_pct"],
+                "test_universe_hold_pct": tm["universe_hold_pct"],
+            }
+        )
         start += step
 
     oos_return = (eq_mult - 1) * 100

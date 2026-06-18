@@ -33,20 +33,30 @@ async def main() -> None:
     parser.add_argument("--start-cash", type=float, default=1000.0)
     args = parser.parse_args()
 
-    markets = args.markets or [m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()]
-    print(f"Backtest — interval {args.interval}, {args.limit} bars, fee {settings.crypto_fee_pct}%/side, "
-          f"trail {settings.crypto_atr_trail_mult}×ATR, min_conf {settings.crypto_min_confidence}\n")
+    markets = args.markets or [
+        m.strip().upper() for m in settings.crypto_watchlist.split(",") if m.strip()
+    ]
+    print(
+        f"Backtest — interval {args.interval}, {args.limit} bars, fee {settings.crypto_fee_pct}%/side, "
+        f"trail {settings.crypto_atr_trail_mult}×ATR, min_conf {settings.crypto_min_confidence}\n"
+    )
     header = f"{'MARKET':<9}{'BARS':>6}{'TRADES':>7}{'WIN%':>6}{'RET%':>8}{'B&H%':>8}{'MAXDD%':>8}  VERDICT"
-    print(header); print("-" * len(header))
+    print(header)
+    print("-" * len(header))
 
     client = CoinDCXClient()
     try:
         for market in markets:
             try:
-                candles = await client.candles(await pair_for(client, market), interval=args.interval, limit=args.limit)
+                candles = await client.candles(
+                    await pair_for(client, market), interval=args.interval, limit=args.limit
+                )
                 m = backtest_market(
-                    candles, fee_pct=settings.crypto_fee_pct, atr_trail_mult=settings.crypto_atr_trail_mult,
-                    min_confidence=settings.crypto_min_confidence, start_cash=args.start_cash,
+                    candles,
+                    fee_pct=settings.crypto_fee_pct,
+                    atr_trail_mult=settings.crypto_atr_trail_mult,
+                    min_confidence=settings.crypto_min_confidence,
+                    start_cash=args.start_cash,
                 )
             except CoinDCXError as exc:
                 print(f"{market:<9} skipped — {exc}")
@@ -54,13 +64,17 @@ async def main() -> None:
             verdict = "beats B&H" if m["beats_buy_hold"] else "loses to B&H"
             if m["return_pct"] <= 0:
                 verdict += " · LOSES MONEY"
-            print(f"{market:<9}{m['bars']:>6}{m['trades']:>7}{m['win_rate']:>6}"
-                  f"{m['return_pct']:>8}{m['buy_hold_pct']:>8}{m['max_drawdown_pct']:>8}  {verdict}")
+            print(
+                f"{market:<9}{m['bars']:>6}{m['trades']:>7}{m['win_rate']:>6}"
+                f"{m['return_pct']:>8}{m['buy_hold_pct']:>8}{m['max_drawdown_pct']:>8}  {verdict}"
+            )
     finally:
         await client.close()
 
-    print("\nNote: net of fees, no slippage modelled. A positive return that still loses to "
-          "buy-and-hold means the signal isn't adding value — keep it on paper.")
+    print(
+        "\nNote: net of fees, no slippage modelled. A positive return that still loses to "
+        "buy-and-hold means the signal isn't adding value — keep it on paper."
+    )
 
 
 if __name__ == "__main__":

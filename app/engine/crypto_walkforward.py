@@ -20,12 +20,12 @@ from app.engine.crypto_backtest import backtest_market
 # short window overfits harder, which is the very thing walk-forward guards against.
 # ``use_macd``/``use_volume`` let the harness decide if those confirmations earn their keep.
 DEFAULT_GRID: dict[str, list] = {
-    "ema_regime": [50, 100],        # regime-filter EMA period
-    "rsi_buy": [50, 55, 60],        # momentum gate
+    "ema_regime": [50, 100],  # regime-filter EMA period
+    "rsi_buy": [50, 55, 60],  # momentum gate
     "atr_trail_mult": [2.0, 3.0],
     "min_confidence": [0.5, 0.6],
-    "use_macd": [False, True],      # require MACD line > signal line
-    "use_volume": [False, True],    # require above-average volume
+    "use_macd": [False, True],  # require MACD line > signal line
+    "use_volume": [False, True],  # require above-average volume
 }
 
 # Mean-reversion grid (buy oversold dips, bank the bounce via take-profit). The
@@ -33,10 +33,10 @@ DEFAULT_GRID: dict[str, list] = {
 REVERSION_GRID: dict[str, list] = {
     "mode": ["reversion"],
     "rsi_oversold": [25, 30, 35],
-    "reversion_regime": [False, True],   # buy any oversold dip vs. only dips in an uptrend
+    "reversion_regime": [False, True],  # buy any oversold dip vs. only dips in an uptrend
     "ema_regime": [50, 100],
     "atr_trail_mult": [2.0, 3.0],
-    "min_confidence": [0.4],             # reversion confidence is inherently modest; don't over-gate
+    "min_confidence": [0.4],  # reversion confidence is inherently modest; don't over-gate
 }
 
 # Low-turnover trend-following (edge-hunt #5): hold while price is above a long regime
@@ -44,9 +44,9 @@ REVERSION_GRID: dict[str, list] = {
 # Run with ``exit_on_signal=True``; the long EMA is the only real knob.
 SLOWTREND_GRID: dict[str, list] = {
     "mode": ["slowtrend"],
-    "ema_regime": [50, 100, 150, 200],   # long regime EMA (the trend filter)
-    "atr_trail_mult": [3.0],             # unused (slowtrend carries no stop) — kept for the shared signature
-    "min_confidence": [0.0],             # take every regime BUY
+    "ema_regime": [50, 100, 150, 200],  # long regime EMA (the trend filter)
+    "atr_trail_mult": [3.0],  # unused (slowtrend carries no stop) — kept for the shared signature
+    "min_confidence": [0.0],  # take every regime BUY
 }
 
 # Volatility-regime gating (edge-hunt #7): the momentum trend, but only allowed to enter
@@ -58,7 +58,7 @@ VOLREGIME_GRID: dict[str, list] = {
     "atr_trail_mult": [2.0, 3.0],
     "min_confidence": [0.5],
     "use_vol_regime": [True],
-    "vol_regime_max": [0.02, 0.035, 0.05],   # ATR/price ceiling to trade under
+    "vol_regime_max": [0.02, 0.035, 0.05],  # ATR/price ceiling to trade under
 }
 
 # Pure dual-EMA crossover (edge-hunt #9): long while the fast EMA > slow EMA, exit on the
@@ -68,17 +68,35 @@ EMACROSS_GRID: dict[str, list] = {
     "mode": ["emacross"],
     "ema_fast": [9, 20, 50],
     "ema_slow": [21, 55, 200],
-    "atr_trail_mult": [3.0],   # unused (no stop) — kept for the shared signature
-    "min_confidence": [0.0],   # take every crossover
+    "atr_trail_mult": [3.0],  # unused (no stop) — kept for the shared signature
+    "min_confidence": [0.0],  # take every crossover
 }
 
 # Which grid keys are signal-shape params (passed to analyze_candles) vs execution params.
-_SIGNAL_KEYS = {"ema_regime", "ema_fast", "ema_slow", "rsi_buy", "use_macd", "use_volume",
-                "mode", "rsi_oversold", "reversion_regime", "use_vol_regime", "vol_regime_max"}
+_SIGNAL_KEYS = {
+    "ema_regime",
+    "ema_fast",
+    "ema_slow",
+    "rsi_buy",
+    "use_macd",
+    "use_volume",
+    "mode",
+    "rsi_oversold",
+    "reversion_regime",
+    "use_vol_regime",
+    "vol_regime_max",
+}
 
 
-def _run(candles: list[dict], combo: dict, fee_pct: float, start_cash: float,
-         warmup: int, take_profit: bool, exit_on_signal: bool) -> dict:
+def _run(
+    candles: list[dict],
+    combo: dict,
+    fee_pct: float,
+    start_cash: float,
+    warmup: int,
+    take_profit: bool,
+    exit_on_signal: bool,
+) -> dict:
     """Backtest one parameter combo, splitting signal params from execution params.
 
     Args:
@@ -147,7 +165,9 @@ def walk_forward(
     grid = grid or DEFAULT_GRID
     combos = [dict(zip(grid, vals)) for vals in product(*grid.values())]
     step = step or test
-    warmup = max(max(grid.get(k, [0])) for k in ("ema_regime", "ema_slow", "ema_fast")) + 1  # deepest EMA in the grid
+    warmup = (
+        max(max(grid.get(k, [0])) for k in ("ema_regime", "ema_slow", "ema_fast")) + 1
+    )  # deepest EMA in the grid
 
     windows: list[dict] = []
     eq_mult, bh_mult, oos_trades, oos_wins = 1.0, 1.0, 0, 0
@@ -155,23 +175,30 @@ def walk_forward(
     while start + train + test <= len(candles):
         train_slice = candles[start : start + train]
         best_combo, best_m = max(
-            ((c, _run(train_slice, c, fee_pct, start_cash, warmup, take_profit, exit_on_signal)) for c in combos),
+            (
+                (c, _run(train_slice, c, fee_pct, start_cash, warmup, take_profit, exit_on_signal))
+                for c in combos
+            ),
             key=lambda cm: cm[1]["return_pct"],
         )
-        test_slice = candles[start + train - warmup : start + train + test]  # warmup prefix + test bars
+        test_slice = candles[
+            start + train - warmup : start + train + test
+        ]  # warmup prefix + test bars
         tm = _run(test_slice, best_combo, fee_pct, start_cash, warmup, take_profit, exit_on_signal)
         eq_mult *= 1 + tm["return_pct"] / 100
         bh_mult *= 1 + tm["buy_hold_pct"] / 100
         oos_trades += tm["trades"]
         oos_wins += tm["wins"]
-        windows.append({
-            "start": start,
-            "params": best_combo,
-            "train_return_pct": best_m["return_pct"],
-            "test_return_pct": tm["return_pct"],
-            "test_buy_hold_pct": tm["buy_hold_pct"],
-            "test_trades": tm["trades"],
-        })
+        windows.append(
+            {
+                "start": start,
+                "params": best_combo,
+                "train_return_pct": best_m["return_pct"],
+                "test_return_pct": tm["return_pct"],
+                "test_buy_hold_pct": tm["buy_hold_pct"],
+                "test_trades": tm["trades"],
+            }
+        )
         start += step
 
     oos_return = (eq_mult - 1) * 100
