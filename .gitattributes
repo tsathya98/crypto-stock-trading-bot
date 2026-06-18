@@ -1,0 +1,15 @@
+# Normalize line endings: LF in the repo, auto-converted on checkout.
+* text=auto eol=lf
+
+# Windows batch scripts must stay CRLF.
+*.cmd text eol=crlf
+
+# Lockfiles & generated artifacts: treat as text but don't show in diffs by default.
+uv.lock linguist-generated=true
+frontend/package-lock.json linguist-generated=true
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.ico binary
+*.bundle binary
