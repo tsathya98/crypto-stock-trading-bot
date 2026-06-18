@@ -239,5 +239,4 @@ Run **one** at a time (don't let both trade the same book). Start either with
 
 ---
 
-**Repo:** https://github.com/tsathya98/crypto-stock-trading-bot (private) ·
-**Local:** `C:\Users\you\Documents\Projects\crypto-stock-trading-bot`
+**Repo:** https://github.com/tsathya98/crypto-stock-trading-bot

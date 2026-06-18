@@ -193,7 +193,7 @@ Two launcher scripts do the work: `scripts/start_agent.cmd` and `scripts/start_d
 Open **PowerShell as Administrator** and run:
 
 ```powershell
-$root = "C:\Users\you\Documents\Projects\crypto-stock-trading-bot"
+$root = "C:\path\to\crypto-stock-trading-bot"   # ← set this to where you cloned the repo
 # stop any running copies + remove the Startup shortcuts so nothing double-runs
 Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*run_crypto_agent*' -or $_.CommandLine -like '*run_dashboard*' } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\CryptoAgentLoop.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\CryptoDashboard.lnk" -ErrorAction SilentlyContinue
