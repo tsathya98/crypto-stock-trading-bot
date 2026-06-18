@@ -133,9 +133,10 @@ async def test_send_raises_after_exhausting_retries(monkeypatch):
 
 
 async def test_place_limit_order_includes_price(monkeypatch):
-    """A limit order carries price_per_unit; a market order does not."""
+    """A limit order carries price_per_unit; quantity/price are plain-decimal strings (no sci notation)."""
     client = _client(monkeypatch)
     client._client.post.return_value = _resp({"orders": []})
-    await client.place_order("BTCINR", "buy", 0.001, "limit_order", 100.0)
+    await client.place_order("BTCINR", "buy", 0.00002, "limit_order", 100.0)
     body = json.loads(client._client.post.call_args.kwargs["content"])
-    assert body["price_per_unit"] == 100.0 and body["order_type"] == "limit_order"
+    assert body["price_per_unit"] == "100" and body["order_type"] == "limit_order"
+    assert body["total_quantity"] == "0.00002"  # not "2e-05" — CoinDCX rejects scientific notation

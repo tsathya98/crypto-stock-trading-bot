@@ -8,8 +8,8 @@ or the autonomous loop). Defence in depth, mirroring the stock ``live_broker``:
   2. The order value (``quantity × ref_price``) is capped at
      ``crypto_max_order_value`` — except exits (``is_exit``), which must always
      be allowed through so a position can be flattened.
-  3. Exchange minimums (``min_quantity``/``min_notional``) are enforced on
-     entries.
+  3. The quantity is quantised to the market's lot ``step`` and exchange
+     minimums (``min_quantity``/``min_notional``) are enforced on entries.
   4. Every attempt (dry or live) is appended to ``data/crypto/orders.json`` and
      applied to the paper book (``crypto_book.record_fill``).
 
@@ -115,6 +115,13 @@ async def execute_order(
 
     row = await market_row(client, market)
     ref_price = price or float((await client.ticker(market)).get("last_price", 0))
+    step = float(row.get("step") or 0)
+    if step:  # quantise to the exchange lot size — floor on a sell (never exceed holdings), nearest on a buy
+        prec = int(row.get("target_currency_precision") or 8)
+        steps = int(quantity / step) if side == "sell" else round(quantity / step)
+        quantity = round(steps * step, prec)
+        if quantity <= 0:
+            raise CoinDCXError(f"quantity rounds to zero at {market}'s step size {step}")
     value = quantity * ref_price
     if not is_exit:
         min_qty = float(row.get("min_quantity") or 0)

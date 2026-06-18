@@ -81,3 +81,13 @@ async def test_live_places(monkeypatch, fake):
     out = await crypto_trader.execute_order(fake, "btcinr", "buy", 1.0)  # lowercase normalised
     assert out["status"] == "placed"
     fake.place_order.assert_awaited_once()
+
+
+async def test_quantises_to_step(fake):
+    """A raw quantity is rounded to the market's lot step before the order is sized."""
+    fake.markets = AsyncMock(return_value=[
+        {"coindcx_name": "BTCINR", "pair": "I-BTC_INR", "min_quantity": 1e-05,
+         "min_notional": 0, "step": 1e-05, "target_currency_precision": 5},
+    ])
+    out = await crypto_trader.execute_order(fake, "BTCINR", "buy", 0.000018837)  # → nearest step 2e-05
+    assert out["quantity"] == 2e-05

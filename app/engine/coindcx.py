@@ -35,6 +35,21 @@ class CoinDCXError(RuntimeError):
     """Raised when the CoinDCX API rejects a request or is misconfigured."""
 
 
+def _decimal(value: float) -> str:
+    """Format a number as a plain decimal string (CoinDCX's JSON parser rejects scientific notation).
+
+    Python serialises small floats like ``0.00002`` as ``"2e-05"``, which the order endpoint
+    rejects with HTTP 400. CoinDCX precision tops out at 8 decimals, so format-and-strip is exact.
+
+    Args:
+        value: The numeric value (order quantity or price).
+
+    Returns:
+        A plain-decimal string, e.g. ``"0.00002"`` or ``"6425518"``.
+    """
+    return f"{value:.8f}".rstrip("0").rstrip(".")
+
+
 class CoinDCXClient:
     """Async client for CoinDCX public market data and signed trading calls."""
 
@@ -291,10 +306,10 @@ class CoinDCXClient:
             "market": market,
             "side": side,
             "order_type": order_type,
-            "total_quantity": total_quantity,
+            "total_quantity": _decimal(total_quantity),  # plain decimal — CoinDCX rejects scientific notation (2e-05)
         }
         if order_type == "limit_order":
-            body["price_per_unit"] = price_per_unit
+            body["price_per_unit"] = _decimal(price_per_unit)
         return await self._private("/exchange/v1/orders/create", body)
 
     async def active_orders(self, market: str) -> dict:

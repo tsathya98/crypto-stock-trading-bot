@@ -11,7 +11,19 @@
 
 **Repo:** `crypto-stock-trading-bot` (private) · **Exchange:** CoinDCX spot, INR ·
 **Capital:** ~₹1,100 · **Per-order cap:** ₹500 · **Mode:** `CRYPTO_DRY_RUN=true`
-**Updated:** 2026-06-17
+**Updated:** 2026-06-18
+
+> ## 🅿️ PROJECT PARKED (2026-06-18)
+> Closed as a **documented negative result** — capstone in
+> [`docs/research/2026-06-18-final-experiment-report.md`](docs/research/2026-06-18-final-experiment-report.md).
+> **No deployable edge at this scale** (7 families FAIL out-of-sample, net of fees — confirmed by
+> our walk-forward, an exhaustive risk-adjusted sweep, and an adversarial literature review; only
+> *defensive* drawdown-avoidance holds up, not alpha). A controlled go-live attempt fixed two real
+> integration bugs (lot-step quantization, sci-notation serialization) but hit an **account-level
+> CoinDCX gate**: the public order API returns `400` for every order though balance reads and
+> manual-UI trading both work — needs CoinDCX support, not a code change. **₹0 moved via the bot.**
+> The roadmap below is preserved as historical record. Reopen only per edge-hunt rule 1 (a genuinely
+> new mechanism *and* obtainable free data — funding-rate-as-signal is the one live candidate).
 
 ---
 

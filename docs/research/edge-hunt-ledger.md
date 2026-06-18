@@ -102,3 +102,32 @@ first, then a ₹50 live plumbing test, never the full balance.
 Read `data/crypto/funding.jsonl`, align each market's funding series to its candles, and walk-forward a
 signal that biases long exposure by the funding sign/percentile (crowd-positioning sentiment — *not*
 arbitraging the carry). Apply the same pre-registered bar. Add a ledger row with the verdict.
+
+## Project parked (2026-06-18)
+
+Two final pieces close the hunt; full write-up in
+[`2026-06-18-final-experiment-report.md`](2026-06-18-final-experiment-report.md).
+
+**1. Exhaustive risk-adjusted sweep — verdict holds.** Ran every family through three lenses
+(fixed-config, walk-forward OOS, sub-period thirds) on the top-8 liquid INR mega-caps over 1d (~2.7y)
+and 4h (~2y), net of fees, scored on CAGR/Sharpe/Sortino/Calmar/MaxDD — not just raw return
+(`scripts/strategy_report.py`; tables in [`2026-06-18-robust-strategy-report.md`](2026-06-18-robust-strategy-report.md)).
+**No family clears the pre-registered bar out-of-sample.** Crossovers top the *fixed* leaderboard
+(emacross 20/55: +207% return) purely by hindsight in a bear window; they collapse under walk-forward.
+The only honest property remains *defensive* (better Calmar/MaxDD by sitting in cash), not alpha —
+exactly the literature's prediction.
+
+**2. Controlled go-live attempt — blocked by CoinDCX, not by us.** Deployed the honest strategy
+(hold/DCA on BTC+ETH). The attempt found and fixed **two real integration bugs** that paper mode hid —
+lot-step quantization and scientific-notation serialization (both now in `execute_order`/`place_order`,
+tested). But every API order returns a contentless `400 "Invalid request"`, while **balance reads and
+manual-UI trading both work** (a manual 0.00017 BTC buy executed). Diagnosed exhaustively: our request
+matches CoinDCX's live docs *and* the `svamja/coindcx-python` reference library byte-for-byte; the key
+shows order permissions; key integrity, order type, quantity format, and order size are all ruled out.
+The conclusion is an **account-level gate on the public order endpoint** — requires CoinDCX support /
+API-trading activation, outside what the code can fix. **Zero rupees moved via the bot.**
+
+**Standing conclusion: no deployable edge at this scale, reached having lost ₹0 to the hunt.** The repo
+is parked as a paper-safe, fully-tested research platform + hold/DCA tool. Reopen only per rule 1
+(a genuinely new mechanism *and* obtainable free data) — funding-rate-as-signal once enough forward-logged
+history accrues is the one live candidate.

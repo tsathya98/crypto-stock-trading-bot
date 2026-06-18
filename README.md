@@ -21,6 +21,34 @@ trades round the clock — so this is the path that actually runs unattended.
 
 ---
 
+## 🅿️ Status: PARKED — a documented negative result (2026-06-18)
+
+This project is **parked** and published as a **pseudo-research artifact**. We rigorously tested
+whether a retail bot can find real trading edge at ₹1,100, and the robust, honest answer is **no
+deployable edge at this scale** — reached having lost **₹0** to the strategy hunt.
+
+> **📄 Read the capstone:
+> [`docs/research/2026-06-18-final-experiment-report.md`](docs/research/2026-06-18-final-experiment-report.md)**
+> — the full experiment report (question, methods, results, live-deployment findings, conclusion).
+
+The short version:
+- **Strategy:** seven families (momentum, mean-reversion, rotation, slow-trend, vol-regime, and
+  the classic EMA crossovers) all **FAIL** the pre-registered bar — beat buy-and-hold *and* be
+  net-positive, out-of-sample, net of fees — across coins and timeframes. Confirmed three ways:
+  our walk-forward, an exhaustive risk-adjusted sweep, and an adversarial literature review. The
+  only honest property is *defensive* (drawdown avoidance), not alpha.
+- **Live deployment:** we attempted to go live with the honest hold/DCA strategy, found and fixed
+  two real integration bugs (lot-step quantization, scientific-notation serialization), but hit a
+  hard external blocker: CoinDCX's **public order API returns `400` for every order** on this
+  account, even though balance reads *and* manual-UI trading both work. That is an account-level
+  API-order gate (needs CoinDCX support), not a code defect — our request matches their live docs
+  and reference library exactly. **Zero rupees moved via the bot.**
+
+Everything below still runs and is fully tested. Treat it as a **paper-safe learning/research
+platform and a hold/DCA tool**, not an income stream.
+
+---
+
 ## How it works
 
 ```
@@ -110,10 +138,18 @@ uv run python scripts/run_dashboard.py --narrate  # + an LLM-written plain-Engli
 
 ### Get a CoinDCX API key
 
-coindcx.com → **API Dashboard** → create a key. Permissions: **Place Limit/Market
-Orders + Funds Balance + Account Details** (there is no withdrawal permission — good).
-Leave **Bind IP** off (dynamic home IP). Copy the **secret immediately** — it's shown
-once. Paste both into `.env`.
+coindcx.com → **API Dashboard** → create a key. There is **no per-key permission selector** —
+keys are full-access (Place Limit/Market Orders + Funds Balance + Account Details; no withdrawal
+permission exists — good). Leave **Bind IP** off (dynamic home IP). Copy the **secret
+immediately** — it's shown once. Paste both into `.env`.
+
+> ⚠️ **Known blocker (this account, 2026-06-18):** balance reads work and **manual-UI trading
+> works**, but the **public `POST /exchange/v1/orders/create` endpoint returns `400 "Invalid
+> request"` for every API order** — market or limit, any size, any quantity format. The request
+> matches CoinDCX's live docs and the `svamja/coindcx-python` reference library byte-for-byte, so
+> this is an **account-level API-order gate**, not a code bug. If you hit this: confirm the
+> account can trade manually, then open a CoinDCX support ticket to enable API order placement.
+> See the [final experiment report](docs/research/2026-06-18-final-experiment-report.md) §5.
 
 ## Run it 24/7 (operations)
 
