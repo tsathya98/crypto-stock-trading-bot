@@ -10,12 +10,14 @@ def _candles(closes):
 
 
 def test_uptrend_enters_and_profits():
-    """A steady uptrend yields a BUY entry held to a profitable close."""
+    """A steady uptrend yields a BUY entry held to a profitable close, with risk metrics."""
     m = backtest_market(_candles([100.0 + i for i in range(90)]), fee_pct=0.0, min_confidence=0.5)
     assert m["trades"] >= 1
     assert m["return_pct"] > 0
-    assert set(m) >= {"bars", "trades", "win_rate", "net_pnl", "return_pct",
-                      "buy_hold_pct", "max_drawdown_pct", "beats_buy_hold", "equity"}
+    assert set(m) >= {"bars", "trades", "win_rate", "net_pnl", "return_pct", "buy_hold_pct",
+                      "max_drawdown_pct", "beats_buy_hold", "cagr_pct", "sharpe", "sortino",
+                      "calmar", "volatility_pct", "exposure_pct", "equity"}
+    assert m["sharpe"] > 0 and 0 < m["exposure_pct"] <= 100  # a profitable held long → positive Sharpe + exposure
 
 
 def test_downtrend_never_enters():
