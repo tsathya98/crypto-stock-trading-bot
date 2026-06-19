@@ -40,13 +40,6 @@ jobs:
       - name: Tests + coverage gate
         run: uv run pytest
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.xml
-          fail_ci_if_error: false # don't fail CI if the upload hiccups
-
   frontend:
     name: Frontend (lint · types · build)
     runs-on: ubuntu-latest

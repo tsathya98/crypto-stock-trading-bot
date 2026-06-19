@@ -5,7 +5,6 @@
 [![CodeQL](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/codeql.yml/badge.svg)](https://github.com/tsathya98/crypto-stock-trading-bot/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org)
-[![codecov](https://codecov.io/gh/tsathya98/crypto-stock-trading-bot/branch/main/graph/badge.svg)](https://codecov.io/gh/tsathya98/crypto-stock-trading-bot)
 [![Code style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 A **24/7 crypto trading agent** you run on your own machine. A local
